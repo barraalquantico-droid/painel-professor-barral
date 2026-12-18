@@ -428,8 +428,10 @@ async function novaAtividade(turmaId) {
   if (!S.cfg.generos.includes(r.genero)) { S.cfg.generos.push(r.genero); await salvar('config', S.cfg); }
   const atv = await salvar('atividades', { id: uid('r'), ...r, status: 'aguardando', rubrica: rubricaParaGenero(r.genero), criadoEm: Date.now() });
   await garantirEntregas(atv);
-  aviso('Redação criada. Agora envie as fotos.');
   ir('atividade-' + atv.id);
+  const r2 = await janela({ titulo: 'Redação criada!', corpo: '<p>Quer criar agora a <b>folha de redação</b> para os alunos escreverem? Ela traz no cabeçalho tudo o que você preencheu, com seu nome, logotipo e frase de efeito, e 30 linhas numeradas.</p>',
+    botoes: [{ rot: 'Agora não', valor: false }, { rot: 'Criar folha desta redação', valor: true }] });
+  if (r2) abrirFolha(atv); else aviso('Redação criada. Quando quiser, toque em "Criar folha desta redação".');
 }
 async function escolherAtividade(titulo, depois) {
   const atvs = S.atividades.filter(a => a.status !== 'concluida' && turma(a.turmaId) && !turma(a.turmaId).arquivada).sort((a, b) => (ehExemplo(a) - ehExemplo(b)) || (b.criadoEm || 0) - (a.criadoEm || 0));
@@ -463,6 +465,7 @@ async function telaAtividade(id) {
       <a class="btn primario" href="#enviar-${atv.id}">${ic.foto} Enviar fotos em lote</a>
       <button class="btn azul" data-a="corrigir">${ic.caneta} Corrigir próxima</button>
       <button class="btn dourado" data-a="todas-fichas" ${prontas.length ? '' : 'disabled'}>${ic.pdf} Baixar todas as fichas prontas (${prontas.length})</button>
+      <button class="btn" data-a="folha">${ic.redacao} Criar folha desta redação</button>
     </div>
     <details class="cartao"><summary><b>Mais opções da atividade</b></summary>
       <div class="linha-btns"><button class="btn" data-a="editar">Editar atividade</button><button class="btn" data-a="rubrica">Rubrica desta atividade</button>
@@ -498,6 +501,7 @@ async function telaAtividade(id) {
     if (a === 'ficha') abrirFicha([en.id]);
     if (a === 'devolver') { await marcarDevolvidas([en]); rotear(); }
     if (a === 'todas-fichas') abrirFicha(prontas.map(x => x.id));
+    if (a === 'folha') abrirFolha(atv);
     if (a === 'fichas-sel') abrirFicha($$('.ck-ent:checked').map(c2 => c2.value));
     if (a === 'devolver-sel') { await marcarDevolvidas($$('.ck-ent:checked').map(c2 => entrega(c2.value))); rotear(); }
     if (a === 'editar') {
@@ -1295,6 +1299,70 @@ async function abrirFicha(ids, aoFechar) {
   if (aoFechar) aoFechar(); else rotear();
 }
 
+/* ======================== Folha de redação (para o aluno escrever) ======================== */
+async function abrirFolha(atv) {
+  const t = turma(atv.turmaId);
+  const alunos = alunosDa(t.id);
+  let frase = t.fraseFixa || await proximaFrase(atv.fraseFolha || '');
+  let resultado = null, geracao = 0;
+  const nomeArq = (porAluno, eco) => `folha-redacao-${slug(t.serie, 12).replace(/-/g, '')}-${slug(t.nome, 16)}-${slug(atv.titulo, 40)}${porAluno ? '-com-nomes' : ''}${eco ? '-economica' : ''}.pdf`;
+  let nome = nomeArq(false, false);
+  await janela({ titulo: 'Folha de redação: ' + atv.titulo, larga: true, corpo: `
+    <p class="dica">A4 com cabeçalho e rodapé coloridos, 30 linhas numeradas (7,5 mm entre elas) em três faixas de cor. Ficam fora da folha: nota máxima, bimestre e observações do professor.</p>
+    <div class="grade2">
+      <div class="campo"><span>Quantas folhas</span><div class="opcoes">
+        <label class="opcao"><input type="radio" name="fq" value="branco" checked> Folha em branco (para copiar)</label>
+        <label class="opcao"><input type="radio" name="fq" value="nomes" ${alunos.length ? '' : 'disabled'}> Uma por aluno, com nome e número (${alunos.length})</label></div></div>
+      <div class="campo"><span>Versão</span><div class="opcoes">
+        <label class="opcao"><input type="radio" name="fc" value="c" checked> Colorida</label>
+        <label class="opcao"><input type="radio" name="fc" value="e"> Econômica (preto e branco)</label></div></div>
+    </div>
+    ${t.fraseFixa ? '' : '<div class="linha-btns"><button class="btn pequeno" id="fo-frase">Trocar a frase de efeito</button></div>'}
+    <div id="fo-estado"></div>
+    <div id="fo-botoes" class="oculto">
+      <button class="btn primario gigante largo" id="fo-baixar">${ic.baixar} Baixar folha em PDF</button>
+      <div class="linha-btns"><button class="btn" id="fo-abrir">Abrir PDF</button><button class="btn" id="fo-comp">Compartilhar PDF</button></div>
+      <div id="fo-baixado"></div>
+    </div>
+    <h3 style="margin-top:12px">Prévia</h3><div class="previa" id="fo-previa"></div>`,
+    botoes: [{ rot: 'Fechar', valor: true }],
+    aoAbrir: f => {
+      const gerarAgora = async () => {
+        const minha = ++geracao; resultado = null;
+        $('#fo-botoes', f).classList.add('oculto');
+        $('#fo-estado', f).innerHTML = '<div class="progresso"><span class="giro"></span> Gerando a folha...</div>';
+        const porAluno = $('input[name=fq]:checked', f).value === 'nomes', eco = $('input[name=fc]:checked', f).value === 'e';
+        try {
+          const r = await Folha.gerar({ titulo: atv.titulo, genero: atv.genero, tema: atv.tema, criterios: atv.criterios, turma: `${nomeTurma(t)} · ${t.anoLetivo}`,
+            entrega: dataBR(atv.dataEntrega), frase, alunos: porAluno ? alunos.map(a => ({ nome: a.nome, numero: a.ordem })) : [] }, { logoURL: S.logoURL, economica: eco });
+          if (minha !== geracao) return;
+          resultado = r; nome = nomeArq(porAluno, eco);
+          atv.fraseFolha = frase; await salvar('atividades', atv);
+          $('#fo-estado', f).innerHTML = `<div class="alerta verde">Pronto! ${r.paginas} página(s) A4 · ${tamanhoLegivel(r.blob.size)} · <b>${esc(nome)}</b>${r.verso ? '<br>O tema ou os critérios eram longos: a proposta completa foi para a última página.' : ''}</div>`;
+          $('#fo-botoes', f).classList.remove('oculto');
+          $('#fo-comp', f).disabled = !podeCompartilharArquivo(r.blob, nome);
+          if (emArtefato()) $('#fo-abrir', f).classList.add('oculto');
+          await Ficha.previa(r.blob, $('#fo-previa', f), Math.min(760, $('#fo-previa', f).clientWidth - 24));
+        } catch (er) {
+          if (minha !== geracao) return;
+          registrarErro('gerar folha', er);
+          $('#fo-estado', f).innerHTML = '<div class="alerta vermelho"><b>Não consegui gerar a folha.</b> <button class="btn pequeno" id="fo-tentar">Tentar novamente</button></div>';
+          $('#fo-tentar', f).onclick = gerarAgora;
+        }
+      };
+      f.addEventListener('change', ev => { if (ev.target.name === 'fq' || ev.target.name === 'fc') gerarAgora(); });
+      const tf = $('#fo-frase', f); if (tf) tf.onclick = async () => { frase = await proximaFrase(frase); gerarAgora(); };
+      $('#fo-baixar', f).onclick = async () => {
+        if (!resultado) return;
+        try { await baixarArquivo(resultado.blob, nome); $('#fo-baixado', f).innerHTML = `<div class="baixado">✓ Folha baixada: ${esc(nome)}<br><small>Procure na pasta <b>Downloads</b>.</small></div>`; aviso('Folha baixada: ' + nome); }
+        catch (er) { registrarErro('baixar folha', er); $('#fo-baixado', f).innerHTML = `<div class="alerta vermelho">${er.code ? esc(er.message) : 'O download não começou.'} Toque em <b>Baixar</b> de novo.</div>`; }
+      };
+      $('#fo-abrir', f).onclick = () => { if (resultado) abrirArquivo(resultado.blob); };
+      $('#fo-comp', f).onclick = async () => { if (!resultado) return; try { await compartilharArquivo(resultado.blob, nome, 'Folha de redação — Professor Barral'); } catch (er) { if (er.name !== 'AbortError') aviso('Não foi possível compartilhar. Use "Baixar".', 'erro'); } };
+      gerarAgora();
+    } });
+}
+
 /* ======================== Aluno ======================== */
 async function telaAluno(id) {
   const al = aluno(id);
@@ -1528,6 +1596,6 @@ async function apagarExemplo() {
 window.addEventListener('error', ev => registrarErro('erro global', ev.error || ev.message));
 window.addEventListener('unhandledrejection', ev => registrarErro('promessa', ev.reason));
 // exposto para testes automatizados
-window.__painel = { S, abrirFicha, exportarBackup, dadosFicha };
+window.__painel = { S, abrirFicha, abrirFolha, exportarBackup, dadosFicha };
 iniciar();
 }

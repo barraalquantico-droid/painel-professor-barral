@@ -535,5 +535,5 @@ const Ficha = (() => {
     return pdf.numPages;
   }
 
-  return { gerar, previa, carregarFontes };
+  return { gerar, previa, carregarFontes, logoEmEscala };
 })();
