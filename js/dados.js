@@ -85,7 +85,7 @@ const PADRAO = {
   ],
   checklist: [
     'Li a ficha inteira e entendi cada comentário numerado.',
-    'Corrigi os pontos marcados na foto da minha redação.',
+    'Achei cada comentário na minha redação pelo número da linha e corrigi.',
     'Trabalhei nas minhas duas metas.',
     'Fiz a tarefa de reescrita pedida pelo professor.',
     'Reli o texto em voz alta procurando pontuação e acentos.',

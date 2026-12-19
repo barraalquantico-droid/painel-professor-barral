@@ -24,6 +24,9 @@ async function iniciar() {
       checklist: [...PADRAO.checklist], generos: [...PADRAO.generos], ultimaFrase: -1, logoBlob: null, criadoEm: Date.now() };
     await DB.put('config', S.cfg);
   }
+  // a foto não vai mais impressa por padrão: atualiza o item antigo do checklist
+  const iVelho = (S.cfg.checklist || []).indexOf('Corrigi os pontos marcados na foto da minha redação.');
+  if (iVelho >= 0) { S.cfg.checklist[iVelho] = PADRAO.checklist[1]; await DB.put('config', S.cfg); }
   await recarregar();
   if (S.cfg.logoBlob) S.logoURL = URL.createObjectURL(S.cfg.logoBlob);
   atualizarLogoTopo();
@@ -851,22 +854,45 @@ async function telaCorrigir(id) {
   }
   function desenharComentarios() {
     $('#lista-com').innerHTML = e.marcadores.length ? e.marcadores.map((m, i) => `<div class="coment" data-m="${i}">
-      <span class="bola">${i + 1}</span><span class="txt">${esc(m.texto) || '<i class="dica">(sem texto)</i>'}<br><small class="dica">Página ${Math.max(1, fotos.findIndex(f => f.id === m.fotoId) + 1)}</small></span>
+      <span class="bola">${i + 1}</span><span class="txt">${m.linha ? `<b>Linha ${m.linha}</b> · ` : ''}${m.escrito ? `“${esc(m.escrito)}”${m.correto ? ` → “${esc(m.correto)}”` : ''}<br>` : ''}${esc(m.texto) || (m.escrito ? '' : '<i class="dica">(sem texto)</i>')}<br><small class="dica">Página ${Math.max(1, fotos.findIndex(f => f.id === m.fotoId) + 1)}${m.linha ? '' : ' · sem número de linha'}</small></span>
       <span class="acoes" style="display:flex;flex-direction:column;gap:4px"><button class="btn pequeno" data-ca="editar">Editar</button><button class="btn pequeno" data-ca="mover">Mover</button><button class="btn pequeno perigo" data-ca="excluir">Excluir</button></span></div>`).join('')
       : '<p class="dica">Nenhum comentário ainda. Toque na foto para criar o comentário nº 1.</p>';
   }
+  // Estima a linha pela altura do marcador, usando outros comentários da mesma página que já têm linha
+  function estimarLinha(m) {
+    const f = fotos.find(x => x.id === m.fotoId); if (!f) return null;
+    const alt = mk => paraTela(mk.x, mk.y, f.rotacao)[1];
+    const ref = e.marcadores.filter(x => x !== m && x.fotoId === m.fotoId && x.linha).map(x => ({ y: alt(x), l: x.linha }));
+    if (ref.length < 2) return null;
+    const n = ref.length, my = ref.reduce((a, b) => a + b.y, 0) / n, ml = ref.reduce((a, b) => a + b.l, 0) / n;
+    const sxx = ref.reduce((a, b) => a + (b.y - my) ** 2, 0);
+    if (sxx < 1e-6) return null;
+    const b1 = ref.reduce((a, b) => a + (b.y - my) * (b.l - ml), 0) / sxx;
+    if (b1 <= 0) return null;
+    const est = Math.round(ml + b1 * (alt(m) - my));
+    return est >= 1 && est <= 60 ? est : null;
+  }
   async function editarComentario(i, novo) {
     const m = e.marcadores[i];
+    const linhaSug = m.linha || estimarLinha(m);
     const r = await janela({ titulo: novo ? `Novo comentário nº ${i + 1}` : `Comentário nº ${i + 1}`, corpo: `
+      <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+        <label class="campo" style="flex:0 0 110px;margin:0"><span>Linha nº</span><input id="tx-linha" inputmode="numeric" maxlength="3" value="${linhaSug || ''}" placeholder="Ex.: 12"></label>
+        <small class="dica" style="flex:1 1 160px;margin-bottom:6px">${!m.linha && linhaSug ? 'Sugestão calculada pelos outros comentários. Confira.' : 'Sai na ficha para o aluno achar o ponto na redação original.'}</small>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <label class="campo" style="flex:1 1 140px"><span>O aluno escreveu <small>(opcional)</small></span><input id="tx-escrito" value="${esc(m.escrito || '')}" placeholder="Ex.: derrepente"></label>
+        <label class="campo" style="flex:1 1 140px"><span>Forma correta <small>(opcional)</small></span><input id="tx-correto" value="${esc(m.correto || '')}" placeholder="Ex.: de repente"></label>
+      </div>
       <label class="campo"><span>Comentário</span><textarea id="tx-com" rows="4">${esc(m.texto)}</textarea></label>
       <p class="dica">Banco de comentários (toque para inserir):</p>
       <div class="banco">${S.cfg.comentarios.map((c, j) => `<button type="button" data-b="${j}">${esc(c)}</button>`).join('')}</div>
       <label class="opcao"><input type="checkbox" id="salvar-banco"> Guardar este texto no banco de comentários</label>`,
       aoAbrir: f => { $('.banco', f).onclick = ev => { const b = ev.target.closest('[data-b]'); if (!b) return; const ta = $('#tx-com', f); ta.value = (ta.value.trim() ? ta.value.trim() + ' ' : '') + S.cfg.comentarios[+b.dataset.b]; ta.focus(); }; },
-      botoes: [{ rot: novo ? 'Cancelar marcador' : 'Cancelar', valor: null }, { rot: 'Salvar comentário', valor: f => ({ txt: $('#tx-com', f).value.trim(), banco: $('#salvar-banco', f).checked }) }] });
+      botoes: [{ rot: novo ? 'Cancelar marcador' : 'Cancelar', valor: null }, { rot: 'Salvar comentário', valor: f => ({ txt: $('#tx-com', f).value.trim(), banco: $('#salvar-banco', f).checked, linha: parseInt($('#tx-linha', f).value, 10) || null, escrito: $('#tx-escrito', f).value.trim(), correto: $('#tx-correto', f).value.trim() }) }] });
     if (!r) { if (novo) { e.marcadores.splice(i, 1); } }
     else {
-      m.texto = r.txt;
+      m.texto = r.txt; m.linha = r.linha && r.linha > 0 ? r.linha : null; m.escrito = r.escrito; m.correto = r.correto;
       if (r.banco && r.txt && !S.cfg.comentarios.includes(r.txt)) { S.cfg.comentarios.push(r.txt); await salvar('config', S.cfg); }
     }
     mudou(); desenharMarcas(); desenharComentarios();
@@ -1179,7 +1205,7 @@ async function dadosFicha(e, incluirFoto) {
     aluno: al.nome, serie: t.serie, turma: `${nomeTurma(t)} · ${t.anoLetivo}`, data: dataBR(atv.dataEntrega), titulo: atv.titulo || '', genero: atv.genero || '', tema: atv.tema || '',
     nota: e.nota === '' || e.nota == null ? '' : String(e.nota), notaMax: atv.notaMax,
     rubrica: atv.rubrica.map(c => ({ nome: c.nome, nivel: nivel(c) })), escala: S.cfg.escala,
-    pontoForte: e.pontoForte, comentarios: e.marcadores.map((m, i) => ({ n: i + 1, texto: m.texto })).filter(c => c.texto),
+    pontoForte: e.pontoForte, comentarios: e.marcadores.map((m, i) => ({ n: i + 1, texto: m.texto, linha: m.linha || null, escrito: m.escrito || '', correto: m.correto || '' })).filter(c => c.texto || c.escrito),
     metas: e.metas || [], tarefa: e.tarefa, checklist: S.cfg.checklist, frase: t.fraseFixa || e.frase, fotos
   };
 }

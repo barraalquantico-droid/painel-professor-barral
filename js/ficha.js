@@ -417,8 +417,12 @@ const Ficha = (() => {
         tituloSecao('Comentários sobre a sua redação', 'balao', 'coral');
         const rC = 2.9 * k * Math.max(1, fk / k * 0.9), recuo = 2 * rC + 3 * k;
         for (const c of f.comentarios) {
+          // 1ª linha em negrito: onde está (linha) e o trecho escrito/forma correta
+          const cab = [c.linha ? `Linha ${c.linha}` : '', c.escrito ? `Você escreveu “${c.escrito}”${c.correto ? `. Forma correta: “${c.correto}”` : ''}` : ''].filter(Boolean).join(' · ');
+          fonte(10, 'bold');
+          let ln = cab ? quebrar(cab, R.cw - recuo - 1).map(t => ({ t, b: true })) : [];
           fonte(10, 'normal');
-          let ln = quebrar(c.texto || '', R.cw - recuo - 1);
+          if (c.texto) ln = ln.concat(quebrar(c.texto, R.cw - recuo - 1).map(t => ({ t, b: false })));
           const lh = alturaLinha(10);
           let primeiroPedaco = true;
           while (ln.length) {
@@ -431,8 +435,7 @@ const Ficha = (() => {
               fonte(9.5, 'x'); doc.setTextColor(255);
               doc.text(String(c.n), R.cx + rC, R.y + rC - 0.3, { align: 'center', baseline: 'middle' });
             }
-            fonte(10, 'normal'); cor('t', 'texto');
-            doc.text(parte, R.cx + recuo, R.y, { baseline: 'top' });
+            parte.forEach((p, j) => { fonte(10, p.b ? 'bold' : 'normal'); cor('t', p.b ? 'marinho' : 'texto'); doc.text(p.t, R.cx + recuo, R.y + j * lh, { baseline: 'top' }); });
             R.y += Math.max(parte.length * lh, primeiroPedaco ? 2 * rC : 0) + 1.4 * k;
             primeiroPedaco = false;
           }
