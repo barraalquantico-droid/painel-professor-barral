@@ -395,6 +395,9 @@ const Ficha = (() => {
               doc.circle(cx, cy, r, 'F');
               doc.setDrawColor(255); doc.setLineWidth(0.7 * k);
               doc.line(cx - r * 0.5, cy, cx - r * 0.12, cy + r * 0.42); doc.line(cx - r * 0.12, cy + r * 0.42, cx + r * 0.52, cy - r * 0.38);
+              if (item.antes === i) { cor('d', 'marinho'); doc.setLineWidth(0.45 * k); doc.setLineDashPattern([0.8 * k, 0.6 * k], 0); doc.circle(cx, cy, r + 0.9 * k, 'S'); doc.setLineDashPattern([], 0); }
+            } else if (item.antes === i) {
+              cor('d', 'marinho'); doc.setLineWidth(0.45 * k); doc.setLineDashPattern([0.8 * k, 0.6 * k], 0); doc.circle(cx, cy, r * 0.85, 'S'); doc.setLineDashPattern([], 0);
             } else {
               cor('d', 'linha'); doc.setLineWidth(0.35 * k); doc.circle(cx, cy, r * 0.55, 'S');
             }
@@ -402,7 +405,34 @@ const Ficha = (() => {
           R.y += hL;
         }
         if (f.rubrica.every(r => r.nivel == null)) { fonte(8.5, 'normal'); cor('t', 'cinza'); doc.text('Rubrica ainda não preenchida.', R.cx, R.y + 1.5 * k, { baseline: 'top' }); R.y += alturaLinha(8.5); }
+        else if (f.rubrica.some(r => r.antes != null)) {
+          const subiram = f.rubrica.filter(r => r.nivel != null && r.antes != null && r.nivel > r.antes).length;
+          const legenda = `Círculo tracejado = sua redação anterior${f.tituloAnterior ? ` ("${f.tituloAnterior}")` : ''}.` + (subiram ? ` Você subiu em ${subiram} ${subiram === 1 ? 'critério' : 'critérios'}!` : '');
+          fonte(8.5, 'bold'); cor('t', 'marinho');
+          const lg = quebrar(legenda, R.cw);
+          garantir(lg.length * alturaLinha(8.5) + 2 * k, f);
+          doc.text(lg, R.cx, R.y + 1.3 * k, { baseline: 'top' }); R.y += lg.length * alturaLinha(8.5) + 1.3 * k;
+        }
         R.y += 3.2 * k;
+      }
+
+      /* ---------- Selos de conquista ---------- */
+      if (f.selos && f.selos.length) {
+        const s = tamIcone() * 0.8, hS = s + 2.4 * k, gap = 2.5 * k;
+        fonte(9.5, 'x');
+        const larg = f.selos.map(t => doc.getTextWidth(t) + s + 6 * k);
+        let x = R.cx;
+        garantir(hS + 2 * k, f);
+        f.selos.forEach((t, i) => {
+          if (x + larg[i] > R.cx + R.cw && x > R.cx) { x = R.cx; R.y += hS + 1.5 * k; garantir(hS, f); }
+          cor('f', 'fDourado'); cor('d', 'dourado'); doc.setLineWidth(0.6 * k);
+          doc.roundedRect(x, R.y, larg[i], hS, hS / 2, hS / 2, eco ? 'S' : 'FD');
+          icone('estrela', x + 2.2 * k, R.y + (hS - s) / 2, s, eco ? 'texto' : 'dourado');
+          fonte(9.5, 'x'); cor('t', 'marinho');
+          doc.text(t, x + s + 3.6 * k, R.y + hS / 2, { baseline: 'middle' });
+          x += larg[i] + gap;
+        });
+        R.y += hS + 3.2 * k;
       }
 
       /* ---------- O que já funciona + Metas ---------- */
@@ -417,8 +447,12 @@ const Ficha = (() => {
         tituloSecao('Comentários sobre a sua redação', 'balao', 'coral');
         const rC = 2.9 * k * Math.max(1, fk / k * 0.9), recuo = 2 * rC + 3 * k;
         for (const c of f.comentarios) {
+          // 1ª linha em negrito: onde está (linha) e o trecho escrito/forma correta
+          const cab = [c.linha ? `Linha ${c.linha}` : '', c.escrito ? `Você escreveu “${c.escrito}”${c.correto ? `. Forma correta: “${c.correto}”` : ''}` : ''].filter(Boolean).join(' · ');
+          fonte(10, 'bold');
+          let ln = cab ? quebrar(cab, R.cw - recuo - 1).map(t => ({ t, b: true })) : [];
           fonte(10, 'normal');
-          let ln = quebrar(c.texto || '', R.cw - recuo - 1);
+          if (c.texto) ln = ln.concat(quebrar(c.texto, R.cw - recuo - 1).map(t => ({ t, b: false })));
           const lh = alturaLinha(10);
           let primeiroPedaco = true;
           while (ln.length) {
@@ -431,13 +465,37 @@ const Ficha = (() => {
               fonte(9.5, 'x'); doc.setTextColor(255);
               doc.text(String(c.n), R.cx + rC, R.y + rC - 0.3, { align: 'center', baseline: 'middle' });
             }
-            fonte(10, 'normal'); cor('t', 'texto');
-            doc.text(parte, R.cx + recuo, R.y, { baseline: 'top' });
+            parte.forEach((p, j) => { fonte(10, p.b ? 'bold' : 'normal'); cor('t', p.b ? 'marinho' : 'texto'); doc.text(p.t, R.cx + recuo, R.y + j * lh, { baseline: 'top' }); });
             R.y += Math.max(parte.length * lh, primeiroPedaco ? 2 * rC : 0) + 1.4 * k;
             primeiroPedaco = false;
           }
         }
         R.y += 2 * k;
+      }
+
+      /* ---------- Raio-X dos erros ---------- */
+      if (f.raioX && f.raioX.length) {
+        const lh = alturaLinha(9.5), pill = 34 * k * Math.max(1, fk / k * 0.9);
+        tituloSecao('Raio-X da sua redação', 'barras', 'azulado', f.raioX.length * (lh + 1.6 * k));
+        const temAntes = f.raioX.some(r => r.antes != null);
+        for (const r of f.raioX) {
+          const qtd = r.elogio ? `${r.n} ${r.n === 1 ? 'elogio' : 'elogios'}` : `${r.n} ${r.n === 1 ? 'vez' : 'vezes'}`;
+          const onde = r.linhas.length ? ` · ${r.linhas.length === 1 ? 'linha' : 'linhas'} ${r.linhas.join(', ')}` : '';
+          const antes = !r.elogio && temAntes && r.antes != null ? ` · na redação anterior: ${r.antes}` : '';
+          fonte(9.5, 'normal');
+          const ln = quebrar(qtd + onde + antes, R.cw - pill - 3 * k);
+          const h = Math.max(ln.length * lh, lh + 0.6 * k) + 1.4 * k;
+          garantir(h, f);
+          const rgb = eco ? [60, 60, 60] : [1, 3, 5].map(j => parseInt(r.cor.slice(j, j + 2), 16));
+          doc.setFillColor(...rgb);
+          doc.roundedRect(R.cx, R.y - 0.3 * k, pill, lh + 0.6 * k, (lh + 0.6 * k) / 2, (lh + 0.6 * k) / 2, 'F');
+          fonte(8.6, 'bold'); doc.setTextColor(255);
+          doc.text(quebrar(r.rot, pill - 2 * k)[0], R.cx + pill / 2, R.y + lh / 2, { align: 'center', baseline: 'middle' });
+          fonte(9.5, 'normal'); cor('t', 'texto');
+          doc.text(ln, R.cx + pill + 3 * k, R.y, { baseline: 'top' });
+          R.y += h;
+        }
+        R.y += 2.2 * k;
       }
 
       /* ---------- Tarefa de reescrita ---------- */
@@ -465,6 +523,35 @@ const Ficha = (() => {
           R.y += h;
         }
         R.y += 3 * k;
+      }
+
+      /* ---------- Meu treino ---------- */
+      if (f.treinos && f.treinos.length) {
+        const lh = alturaLinha(9.8), pauta = 7.2 * k;
+        const linhaPauta = () => { garantir(pauta, f); cor('d', 'linha'); doc.setLineWidth(0.3 * k); doc.line(R.cx + 5 * k, R.y + pauta - 1.2 * k, R.cx + R.cw, R.y + pauta - 1.2 * k); R.y += pauta; };
+        tituloSecao('Meu treino', 'lapis', 'esmeralda', 30 * k);
+        fonte(9, 'normal'); cor('t', 'cinza');
+        const sub = quebrar('Exercícios escolhidos a partir dos pontos marcados na sua redação. Responda aqui ou no caderno.', R.cw);
+        doc.text(sub, R.cx, R.y, { baseline: 'top' }); R.y += sub.length * alturaLinha(9) + 2 * k;
+        f.treinos.forEach((t, ti) => {
+          const rot = (typeof tipoErro === 'function' && tipoErro(t.tipo)) ? tipoErro(t.tipo).rot : t.tipo;
+          fonte(10, 'bold');
+          const cab = quebrar(`Treino ${ti + 1} · ${rot}: ${t.instrucao}`, R.cw);
+          garantir(cab.length * lh + (t.itens.length ? lh + pauta : 2 * pauta), f);
+          cor('t', 'esmeralda'); doc.text(cab, R.cx, R.y, { baseline: 'top' }); R.y += cab.length * lh + 1.2 * k;
+          t.itens.forEach((it, j) => {
+            fonte(9.8, 'normal');
+            const ln = quebrar(it, R.cw - 6 * k);
+            garantir(ln.length * lh + (t.linhas ? pauta : 0) + 0.8 * k, f);
+            cor('t', 'texto');
+            fonte(9.8, 'bold'); doc.text(String.fromCharCode(97 + j) + ')', R.cx, R.y, { baseline: 'top' });
+            fonte(9.8, 'normal'); doc.text(ln, R.cx + 5 * k, R.y, { baseline: 'top' });
+            R.y += ln.length * lh + 1 * k;
+            for (let q = 0; q < (t.linhas || 0); q++) linhaPauta();
+          });
+          for (let q = 0; q < (t.linhasFinal || 0); q++) linhaPauta();
+          R.y += 3 * k;
+        });
       }
 
       /* ---------- Foto com marcadores ---------- */
