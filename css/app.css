@@ -196,3 +196,12 @@ th{color:var(--mar)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media print{.nav,.topo,#avisos{display:none}}
 body.com-janela #avisos{bottom:auto;top:calc(12px + env(safe-area-inset-top,0px));z-index:300}
+.tipos{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.tipos label{display:inline-flex;align-items:center;gap:4px;border:2px solid var(--borda);border-radius:999px;padding:6px 10px;font-size:14px;font-weight:700;cursor:pointer;min-height:36px;position:relative}
+.tipos input{position:absolute;opacity:0;pointer-events:none}
+.tipos label:has(input:checked){background:var(--c,#0B5C8A);border-color:var(--c,#0B5C8A);color:#fff}
+.chip-tipo{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:800;color:#fff;margin-right:4px}
+.selos{display:flex;flex-wrap:wrap;gap:6px}
+.selos label{display:inline-flex;align-items:center;gap:6px;border:2px solid #E3C66A;background:#FFF8E1;border-radius:999px;padding:6px 12px;font-weight:700;font-size:14px;cursor:pointer;min-height:38px;position:relative}
+.selos input{position:absolute;opacity:0;pointer-events:none}
+.selos label:has(input:checked){background:#FFC107;border-color:#C79100;color:#123A6E}

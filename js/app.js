@@ -773,6 +773,7 @@ async function telaCorrigir(id) {
           <label class="campo"><span>Tarefa de reescrita (curta e concreta)</span><textarea id="c-tarefa" rows="3" placeholder="Ex.: Reescreva o 2º parágrafo dividindo as frases longas e acrescente uma fala da personagem.">${esc(e.tarefa)}</textarea></label>
           <div class="salvo" id="salvo" aria-live="polite"></div>
         </div>
+        <div class="cartao"><h2>Selos de conquista</h2><p class="dica">Saem na ficha impressa. Os marcados com ✦ o painel sugeriu sozinho; toque para tirar ou pôr.</p><div class="selos" id="selos"></div></div>
         <div class="cartao"><h2>Frase da ficha</h2><div id="frase"></div></div>
         <div class="acoes-finais">
           <button class="btn primario gigante" id="concluir">✓ Concluir correção</button>
@@ -794,7 +795,7 @@ async function telaCorrigir(id) {
     if (['aguardando_correcao', 'aguardando_foto'].includes(e.status) && (e.marcadores.length || e.nota !== '' || e.pontoForte || e.tarefa || Object.keys(e.rubrica).length)) e.status = 'em_correcao';
     try { await salvar('entregas', e); marcarSalvo(); } catch (er) { registrarErro('autosave', er); aviso('Não consegui salvar o rascunho. Verifique o espaço do aparelho.', 'erro'); sujo = true; }
   }
-  const mudou = () => { sujo = true; $('#salvo').textContent = 'Salvando…'; clearTimeout(timer); timer = setTimeout(gravar, 600); };
+  const mudou = () => { sujo = true; $('#salvo').textContent = 'Salvando…'; clearTimeout(timer); timer = setTimeout(gravar, 600); if (!e.selos && $('#selos')) desenharSelos(); };
   saindo = gravar;
   window.onbeforeunload = () => { if (sujo) gravar(); };
 
@@ -854,7 +855,7 @@ async function telaCorrigir(id) {
   }
   function desenharComentarios() {
     $('#lista-com').innerHTML = e.marcadores.length ? e.marcadores.map((m, i) => `<div class="coment" data-m="${i}">
-      <span class="bola">${i + 1}</span><span class="txt">${m.linha ? `<b>Linha ${m.linha}</b> · ` : ''}${m.escrito ? `“${esc(m.escrito)}”${m.correto ? ` → “${esc(m.correto)}”` : ''}<br>` : ''}${esc(m.texto) || (m.escrito ? '' : '<i class="dica">(sem texto)</i>')}<br><small class="dica">Página ${Math.max(1, fotos.findIndex(f => f.id === m.fotoId) + 1)}${m.linha ? '' : ' · sem número de linha'}</small></span>
+      <span class="bola">${i + 1}</span><span class="txt">${tipoErro(m.tipo) ? `<span class="chip-tipo" style="background:${tipoErro(m.tipo).cor}">${esc(tipoErro(m.tipo).curto)}</span>` : ''}${m.linha ? `<b>Linha ${m.linha}</b> · ` : ''}${m.escrito ? `“${esc(m.escrito)}”${m.correto ? ` → “${esc(m.correto)}”` : ''}<br>` : ''}${esc(m.texto) || (m.escrito ? '' : '<i class="dica">(sem texto)</i>')}<br><small class="dica">Página ${Math.max(1, fotos.findIndex(f => f.id === m.fotoId) + 1)}${m.linha ? '' : ' · sem número de linha'}</small></span>
       <span class="acoes" style="display:flex;flex-direction:column;gap:4px"><button class="btn pequeno" data-ca="editar">Editar</button><button class="btn pequeno" data-ca="mover">Mover</button><button class="btn pequeno perigo" data-ca="excluir">Excluir</button></span></div>`).join('')
       : '<p class="dica">Nenhum comentário ainda. Toque na foto para criar o comentário nº 1.</p>';
   }
@@ -872,6 +873,12 @@ async function telaCorrigir(id) {
     const est = Math.round(ml + b1 * (alt(m) - my));
     return est >= 1 && est <= 60 ? est : null;
   }
+  // sugere o tipo pelo texto do comentário, se o professor ainda não escolheu
+  function palpite(f) {
+    if ($('input[name=tx-tipo]:checked', f)) return;
+    const t = adivinharTipo($('#tx-com', f).value); if (!t) return;
+    const r = $(`input[name=tx-tipo][value=${t}]`, f); if (r) r.checked = true;
+  }
   async function editarComentario(i, novo) {
     const m = e.marcadores[i];
     const linhaSug = m.linha || estimarLinha(m);
@@ -881,18 +888,21 @@ async function telaCorrigir(id) {
         <small class="dica" style="flex:1 1 160px;margin-bottom:6px">${!m.linha && linhaSug ? 'Sugestão calculada pelos outros comentários. Confira.' : 'Sai na ficha para o aluno achar o ponto na redação original.'}</small>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <label class="campo" style="flex:1 1 140px"><span>O aluno escreveu <small>(opcional)</small></span><input id="tx-escrito" value="${esc(m.escrito || '')}" placeholder="Ex.: derrepente"></label>
-        <label class="campo" style="flex:1 1 140px"><span>Forma correta <small>(opcional)</small></span><input id="tx-correto" value="${esc(m.correto || '')}" placeholder="Ex.: de repente"></label>
+        <label class="campo" style="flex:1 1 140px"><span>O aluno escreveu</span><input id="tx-escrito" value="${esc(m.escrito || '')}" placeholder="Ex.: derrepente"></label>
+        <label class="campo" style="flex:1 1 140px"><span>Forma correta</span><input id="tx-correto" value="${esc(m.correto || '')}" placeholder="Ex.: de repente"></label>
       </div>
+      <div class="campo" style="margin-bottom:4px"><span>Tipo <small>(conta no Raio-X e escolhe o "Meu treino")</small></span></div>
+      <div class="tipos" id="tx-tipos">${TIPOS_ERRO.map(t => `<label style="--c:${t.cor}"><input type="radio" name="tx-tipo" value="${t.id}" ${m.tipo === t.id ? 'checked' : ''}>${esc(t.curto)}</label>`).join('')}</div>
       <label class="campo"><span>Comentário</span><textarea id="tx-com" rows="4">${esc(m.texto)}</textarea></label>
       <p class="dica">Banco de comentários (toque para inserir):</p>
       <div class="banco">${S.cfg.comentarios.map((c, j) => `<button type="button" data-b="${j}">${esc(c)}</button>`).join('')}</div>
       <label class="opcao"><input type="checkbox" id="salvar-banco"> Guardar este texto no banco de comentários</label>`,
-      aoAbrir: f => { $('.banco', f).onclick = ev => { const b = ev.target.closest('[data-b]'); if (!b) return; const ta = $('#tx-com', f); ta.value = (ta.value.trim() ? ta.value.trim() + ' ' : '') + S.cfg.comentarios[+b.dataset.b]; ta.focus(); }; },
-      botoes: [{ rot: novo ? 'Cancelar marcador' : 'Cancelar', valor: null }, { rot: 'Salvar comentário', valor: f => ({ txt: $('#tx-com', f).value.trim(), banco: $('#salvar-banco', f).checked, linha: parseInt($('#tx-linha', f).value, 10) || null, escrito: $('#tx-escrito', f).value.trim(), correto: $('#tx-correto', f).value.trim() }) }] });
+      aoAbrir: f => { $('.banco', f).onclick = ev => { const b = ev.target.closest('[data-b]'); if (!b) return; const ta = $('#tx-com', f); ta.value = (ta.value.trim() ? ta.value.trim() + ' ' : '') + S.cfg.comentarios[+b.dataset.b]; ta.focus(); palpite(f); };
+        $('#tx-com', f).addEventListener('change', () => palpite(f)); },
+      botoes: [{ rot: novo ? 'Cancelar marcador' : 'Cancelar', valor: null }, { rot: 'Salvar comentário', valor: f => ({ txt: $('#tx-com', f).value.trim(), banco: $('#salvar-banco', f).checked, linha: parseInt($('#tx-linha', f).value, 10) || null, escrito: $('#tx-escrito', f).value.trim(), correto: $('#tx-correto', f).value.trim(), tipo: ($('input[name=tx-tipo]:checked', f) || {}).value || '' }) }] });
     if (!r) { if (novo) { e.marcadores.splice(i, 1); } }
     else {
-      m.texto = r.txt; m.linha = r.linha && r.linha > 0 ? r.linha : null; m.escrito = r.escrito; m.correto = r.correto;
+      m.texto = r.txt; m.linha = r.linha && r.linha > 0 ? r.linha : null; m.escrito = r.escrito; m.correto = r.correto; m.tipo = r.tipo;
       if (r.banco && r.txt && !S.cfg.comentarios.includes(r.txt)) { S.cfg.comentarios.push(r.txt); await salvar('config', S.cfg); }
     }
     mudou(); desenharMarcas(); desenharComentarios();
@@ -1089,6 +1099,13 @@ async function telaCorrigir(id) {
     };
   }
 
+  /* ---------- selos ---------- */
+  function desenharSelos() {
+    const auto = selosAutomaticos(e), ativos = selosAtivos(e);
+    $('#selos').innerHTML = SELOS.map(sl => `<label><input type="checkbox" value="${sl.id}" ${ativos.includes(sl.id) ? 'checked' : ''}>${auto.includes(sl.id) ? '✦ ' : ''}${esc(sl.rot)}</label>`).join('');
+    $('#selos').onchange = () => { e.selos = $$('#selos input:checked').map(c => c.value); mudou(); };
+  }
+
   /* ---------- reescrita ---------- */
   async function desenharReescrita() {
     const alvo = $('#reescrita');
@@ -1148,7 +1165,7 @@ async function telaCorrigir(id) {
   };
   const bd = $('#devolver'); if (bd) bd.onclick = async () => { await gravar(); await marcarDevolvidas([e]); rotear(); };
 
-  await desenharPaginas(); desenharComentarios(); desenharRubrica(); desenharFrase();
+  await desenharPaginas(); desenharComentarios(); desenharRubrica(); desenharFrase(); desenharSelos();
   await desenharFoto(); await desenharReescrita();
 }
 
@@ -1189,9 +1206,46 @@ async function telaFrases() {
 }
 
 /* ======================== Ficha em PDF ======================== */
-async function dadosFicha(e, incluirFoto) {
+/* ---------- comparação, raio-X e selos ---------- */
+function contagemTipos(e) {
+  const c = {};
+  (e.marcadores || []).forEach(m => { if (m.tipo) c[m.tipo] = (c[m.tipo] || 0) + 1; });
+  return c;
+}
+const momentoAtv = a => (a.dataEntrega ? Date.parse(a.dataEntrega) : 0) || a.criadoEm || 0;
+// redação anterior do mesmo aluno que já tem correção
+function entregaAnterior(e) {
+  const atv = atividade(e.atividadeId); if (!atv) return null;
+  const t0 = momentoAtv(atv);
+  return S.entregas.filter(x => x.alunoId === e.alunoId && x.id !== e.id && atividade(x.atividadeId))
+    .filter(x => { const a = atividade(x.atividadeId); const t = momentoAtv(a); return t < t0 || (t === t0 && (a.criadoEm || 0) < (atv.criadoEm || 0)); })
+    .filter(x => Object.keys(x.rubrica || {}).length || (x.marcadores || []).length)
+    .sort((a, b) => momentoAtv(atividade(b.atividadeId)) - momentoAtv(atividade(a.atividadeId)))[0] || null;
+}
+function criteriosQueSubiram(e, ant) {
+  if (!ant) return 0;
+  return Object.keys(e.rubrica || {}).filter(id => ant.rubrica && ant.rubrica[id] != null && e.rubrica[id] > ant.rubrica[id]).length;
+}
+function selosAutomaticos(e) {
+  const ant = entregaAnterior(e), c = contagemTipos(e), r = [];
+  if (criteriosQueSubiram(e, ant) > 0) r.push('subiu');
+  if (ant && ant.reescrita && ant.reescrita.registrada) {
+    r.push('reescrita');
+    const ms = (ant.reescrita.metas || []).filter(Boolean);
+    if (ms.length && ms.every(m => m === 'cumprida')) r.push('metas');
+  }
+  const classificados = (e.marcadores || []).filter(m => m.tipo && m.tipo !== 'elogio').length;
+  if (classificados >= 2 && !c.ortografia && !c.acentuacao) r.push('ortografia');
+  if (c.elogio) r.push('destaque');
+  return r;
+}
+const selosAtivos = e => Array.isArray(e.selos) ? e.selos : selosAutomaticos(e);
+
+async function dadosFicha(e, incluirFoto, comTreino = true) {
   const atv = atividade(e.atividadeId), al = aluno(e.alunoId), t = turma(atv.turmaId);
   const nivel = c => (e.rubrica[c.id] == null ? null : e.rubrica[c.id]);
+  const ant = entregaAnterior(e), cont = contagemTipos(e);
+  const contAnt = ant && (ant.marcadores || []).some(m => m.tipo) ? contagemTipos(ant) : null;
   const fotos = [];
   if (incluirFoto) {
     for (const fid of e.fotoIds) {
@@ -1204,7 +1258,12 @@ async function dadosFicha(e, incluirFoto) {
   return {
     aluno: al.nome, serie: t.serie, turma: `${nomeTurma(t)} · ${t.anoLetivo}`, data: dataBR(atv.dataEntrega), titulo: atv.titulo || '', genero: atv.genero || '', tema: atv.tema || '',
     nota: e.nota === '' || e.nota == null ? '' : String(e.nota), notaMax: atv.notaMax,
-    rubrica: atv.rubrica.map(c => ({ nome: c.nome, nivel: nivel(c) })), escala: S.cfg.escala,
+    rubrica: atv.rubrica.map(c => ({ nome: c.nome, nivel: nivel(c), antes: ant && ant.rubrica && ant.rubrica[c.id] != null ? ant.rubrica[c.id] : null })), escala: S.cfg.escala,
+    temAnterior: !!(ant && Object.keys(ant.rubrica || {}).length), tituloAnterior: ant ? nomeAtv(atividade(ant.atividadeId)) : '',
+    raioX: TIPOS_ERRO.filter(t => cont[t.id]).map(t => ({ rot: t.curto, cor: t.cor, elogio: t.id === 'elogio', n: cont[t.id], antes: contAnt && contAnt[t.id] != null ? contAnt[t.id] : (contAnt ? 0 : null),
+      linhas: [...new Set(e.marcadores.filter(m => m.tipo === t.id && m.linha).map(m => m.linha))].sort((a, b) => a - b) })),
+    selos: selosAtivos(e).map(id => (SELOS.find(x => x.id === id) || {}).rot).filter(Boolean),
+    treinos: comTreino ? escolherTreinos(cont, al.id + atv.id) : [],
     pontoForte: e.pontoForte, comentarios: e.marcadores.map((m, i) => ({ n: i + 1, texto: m.texto, linha: m.linha || null, escrito: m.escrito || '', correto: m.correto || '' })).filter(c => c.texto || c.escrito),
     metas: e.metas || [], tarefa: e.tarefa, checklist: S.cfg.checklist, frase: t.fraseFixa || e.frase, fotos
   };
@@ -1226,7 +1285,7 @@ async function baixarSeguro(blob, nome) {
 async function abrirFicha(ids, aoFechar) {
   ids = ids.filter(id => entrega(id));
   if (!ids.length) { aviso('Nenhuma ficha selecionada.', 'info'); return; }
-  const ops = { porFolha: 1, economica: false, incluirFoto: false };
+  const ops = { porFolha: 1, economica: false, incluirFoto: false, treino: true };
   let resultado = null, nome = nomeDoPDF(ids), geracao = 0;
   const unica = ids.length === 1;
   const fundoJ = janela({ titulo: unica ? `Ficha de ${aluno(entrega(ids[0]).alunoId).nome}` : `${ids.length} fichas em um único PDF`, larga: true,
@@ -1239,6 +1298,7 @@ async function abrirFicha(ids, aoFechar) {
         <div class="campo"><span>Versão</span><div class="opcoes">
           <label class="opcao"><input type="radio" name="cor" value="c" checked> Colorida</label>
           <label class="opcao"><input type="radio" name="cor" value="e"> Econômica (preto e branco)</label></div>
+          <label class="opcao" style="margin-top:8px"><input type="checkbox" id="op-treino" checked> Incluir "Meu treino" (exercícios escolhidos pelos erros marcados)</label>
           <label class="opcao" style="margin-top:8px"><input type="checkbox" id="op-foto"> Incluir a foto da redação com os marcadores</label></div>
       </div>
       <div id="aviso-tam"></div>
@@ -1255,12 +1315,12 @@ async function abrirFicha(ids, aoFechar) {
     botoes: [{ rot: 'Fechar', valor: true }],
     aoAbrir: f => {
       const atualizar = () => {
-        ops.porFolha = +$('input[name=pf]:checked', f).value; ops.economica = $('input[name=cor]:checked', f).value === 'e'; ops.incluirFoto = $('#op-foto', f).checked;
+        ops.porFolha = +$('input[name=pf]:checked', f).value; ops.economica = $('input[name=cor]:checked', f).value === 'e'; ops.incluirFoto = $('#op-foto', f).checked; ops.treino = $('#op-treino', f).checked;
         $('#aviso-tam', f).innerHTML = ops.porFolha === 4 ? '<div class="alerta">Com 4 fichas por folha o texto fica pequeno (cerca de 7 pt). Logotipo, nome e frase continuam legíveis, mas para leitura confortável recomendo <b>1 por folha</b>.</div>'
           : ops.porFolha === 2 ? '<div class="alerta verde">2 por folha: a folha A4 fica deitada, com duas fichas lado a lado. Recorte na linha tracejada.</div>' : '';
         gerarAgora(f);
       };
-      f.addEventListener('change', ev => { if (ev.target.name === 'pf' || ev.target.name === 'cor' || ev.target.id === 'op-foto') atualizar(); });
+      f.addEventListener('change', ev => { if (ev.target.name === 'pf' || ev.target.name === 'cor' || ev.target.id === 'op-foto' || ev.target.id === 'op-treino') atualizar(); });
       const tr = $('#fx-trocar', f);
       if (tr) tr.onclick = async () => { const e = entrega(ids[0]); e.frase = await proximaFrase(e.frase); await salvar('entregas', e); gerarAgora(f); };
       // Download: disparado diretamente pelo toque, com o arquivo já pronto
@@ -1295,7 +1355,7 @@ async function abrirFicha(ids, aoFechar) {
       for (const id of ids) {
         const e = entrega(id);
         if (!turma(atividade(e.atividadeId).turmaId).fraseFixa && !e.frase) { e.frase = await proximaFrase(fichas.length ? fichas[fichas.length - 1].frase : ''); await salvar('entregas', e); }
-        fichas.push(await dadosFicha(e, ops.incluirFoto));
+        fichas.push(await dadosFicha(e, ops.incluirFoto, ops.treino));
       }
       // nunca repetir a mesma frase em fichas consecutivas do mesmo PDF
       for (let i = 1; i < fichas.length; i++) {

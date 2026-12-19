@@ -122,3 +122,34 @@ const STATUS_ATIVIDADE = {
 };
 
 const META_STATUS = { cumprida: 'Cumprida', parcial: 'Parcialmente cumprida', nao: 'Ainda não cumprida' };
+
+// Tipos de comentário (para o Raio-X dos erros e o "Meu treino")
+const TIPOS_ERRO = [
+  { id: 'ortografia', rot: 'Ortografia', curto: 'Ortografia', cor: '#B3261E', chave: /ortografia|dicion[aá]rio|escrev(e|eu) (assim|errad)/i },
+  { id: 'acentuacao', rot: 'Acentuação', curto: 'Acentuação', cor: '#C25E00', chave: /acent/i },
+  { id: 'pontuacao', rot: 'Pontuação', curto: 'Pontuação', cor: '#0B5C8A', chave: /ponto|v[ií]rgula|pontua/i },
+  { id: 'maiuscula', rot: 'Letra maiúscula', curto: 'Maiúscula', cor: '#5B2A86', chave: /mai[uú]scula/i },
+  { id: 'paragrafo', rot: 'Parágrafo', curto: 'Parágrafo', cor: '#00695C', chave: /par[aá]grafo/i },
+  { id: 'coesao', rot: 'Ligação entre as ideias', curto: 'Ligação', cor: '#2E7D32', chave: /ligar|conectivo|"depois"|porém/i },
+  { id: 'repeticao', rot: 'Repetição de palavras', curto: 'Repetição', cor: '#8A6D00', chave: /repet|sin[oô]nimo/i },
+  { id: 'clareza', rot: 'Clareza das frases', curto: 'Clareza', cor: '#123A6E', chave: /longa|clara|explique melhor/i },
+  { id: 'dialogo', rot: 'Diálogo e travessão', curto: 'Diálogo', cor: '#6A1B9A', chave: /travess[aã]o|fala da personagem/i },
+  { id: 'concordancia', rot: 'Concordância', curto: 'Concordância', cor: '#AD1457', chave: /concord|plural/i },
+  { id: 'elogio', rot: 'Elogio (ponto forte)', curto: 'Elogio', cor: '#00897B', chave: /ótim|excelente|que final|muito bem|parab[eé]ns|criativ/i }
+];
+const tipoErro = id => TIPOS_ERRO.find(t => t.id === id);
+const adivinharTipo = txt => { const t = TIPOS_ERRO.find(x => x.chave.test(txt || '')); return t ? t.id : ''; };
+
+// Selos de conquista que podem sair na ficha
+const SELOS = [
+  { id: 'subiu', rot: 'Evoluiu!', auto: true },
+  { id: 'metas', rot: 'Metas cumpridas', auto: true },
+  { id: 'reescrita', rot: 'Reescrita feita', auto: true },
+  { id: 'ortografia', rot: 'Ortografia caprichada', auto: true },
+  { id: 'destaque', rot: 'Trecho de destaque', auto: true },
+  { id: 'criatividade', rot: 'Criatividade' },
+  { id: 'capricho', rot: 'Capricho na letra' },
+  { id: 'titulo', rot: 'Ótimo título' },
+  { id: 'superacao', rot: 'Superação' },
+  { id: 'esforco', rot: 'Esforço nota 10' }
+];
