@@ -51,6 +51,7 @@ const entrega = id => S.entregas.find(e => e.id === id);
 const alunosDa = turmaId => S.alunos.filter(a => a.turmaId === turmaId).sort((a, b) => a.ordem - b.ordem);
 const atividadesDa = turmaId => S.atividades.filter(a => a.turmaId === turmaId).sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
 const nomeTurma = t => t ? `${t.serie} ${t.nome}`.trim() : '';
+const nomeAtv = a => a ? (a.titulo || (a.tema ? (a.tema.length > 50 ? a.tema.slice(0, 48).trim() + '…' : a.tema) : 'Redação sem título')) : '';
 
 async function salvar(store, obj) {
   await DB.put(store, obj);
@@ -157,7 +158,7 @@ function itemAtividade(a) {
   const feitas = c.corrigida + c.ficha_gerada + c.devolvida;
   const tm = turma(a.turmaId);
   return `<li><a class="item" href="#atividade-${a.id}">
-    <span class="princ"><b>${esc(a.titulo)}</b><small>${esc(nomeTurma(tm))} · ${esc(a.genero)} · ${feitas} de ${es.length} corrigidas</small>
+    <span class="princ"><b>${esc(nomeAtv(a))}</b><small>${esc(nomeTurma(tm))}${a.genero ? ' · ' + esc(a.genero) : ''} · ${feitas} de ${es.length} corrigidas</small>
     <span class="barra" style="margin-top:6px" aria-hidden="true"><i style="width:${c.devolvida / t * 100}%;background:${STATUS.devolvida.cor}"></i><i style="width:${(c.corrigida + c.ficha_gerada) / t * 100}%;background:var(--esm)"></i><i style="width:${c.em_correcao / t * 100}%;background:var(--azu)"></i><i style="width:${c.aguardando_correcao / t * 100}%;background:var(--cor)"></i></span></span>
     ${tm && tm.exemplo ? '<span class="chip ex">Exemplo fictício</span>' : ''}
     <span class="chip" style="background:var(--fMar);color:var(--mar)">${esc(STATUS_ATIVIDADE[a.status] || '')}</span></a></li>`;
@@ -172,7 +173,7 @@ function buscar(q) {
   alvo.innerHTML = `<div class="cartao"><ul class="lista">
     ${tu.map(t => `<li><a class="item" href="#turma-${t.id}"><span class="princ"><b>${esc(nomeTurma(t))}</b><small>Turma · ${esc(t.anoLetivo)}</small></span></a></li>`).join('')}
     ${al.map(a => `<li><a class="item" href="#aluno-${a.id}"><span class="num">${a.ordem}</span><span class="princ"><b>${esc(a.nome)}</b><small>Aluno · ${esc(nomeTurma(turma(a.turmaId)))}</small></span></a></li>`).join('')}
-    ${at.map(a => `<li><a class="item" href="#atividade-${a.id}"><span class="princ"><b>${esc(a.titulo)}</b><small>Redação · ${esc(a.genero)} · ${esc(a.tema)}</small></span></a></li>`).join('')}
+    ${at.map(a => `<li><a class="item" href="#atividade-${a.id}"><span class="princ"><b>${esc(nomeAtv(a))}</b><small>Redação${a.genero ? ' · ' + esc(a.genero) : ''}${a.tema ? ' · ' + esc(a.tema) : ''}</small></span></a></li>`).join('')}
     ${!tu.length && !al.length && !at.length ? '<li class="vazio">Nada encontrado.</li>' : ''}</ul></div>`;
 }
 async function corrigirAgora() {
@@ -396,14 +397,14 @@ function formAtividade(a = {}, turmaFixa) {
   const outro = a.genero && !generos.includes(a.genero);
   return `
     <label class="campo"><span>Turma</span><select id="f-turma" ${turmaFixa ? 'disabled' : ''}>${turmas.map(t => `<option value="${t.id}" ${(a.turmaId || turmaFixa) === t.id ? 'selected' : ''}>${esc(nomeTurma(t))} (${esc(t.anoLetivo)})${t.exemplo ? ' — exemplo' : ''}</option>`).join('')}</select></label>
-    <label class="campo"><span>Título</span><input id="f-titulo" value="${esc(a.titulo || '')}" placeholder="Ex.: Redação 3 — O objeto que falava"></label>
+    <label class="campo"><span>Título (opcional)</span><input id="f-titulo" value="${esc(a.titulo || '')}" placeholder="Ex.: Redação 3 — O objeto que falava"></label>
     <div class="grade2">
-      <label class="campo"><span>Gênero textual</span><select id="f-genero">${generos.map(g => `<option ${a.genero === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}<option value="__outro" ${outro ? 'selected' : ''}>Outro gênero personalizado…</option></select></label>
+      <label class="campo"><span>Gênero textual</span><select id="f-genero"><option value="">Não informar</option>${generos.map(g => `<option ${a.genero === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}<option value="__outro" ${outro ? 'selected' : ''}>Outro gênero personalizado…</option></select></label>
       <label class="campo ${outro ? '' : 'oculto'}" id="c-outro"><span>Qual gênero?</span><input id="f-outro" value="${outro ? esc(a.genero) : ''}"></label>
     </div>
-    <label class="campo"><span>Tema/proposta</span><textarea id="f-tema" rows="3">${esc(a.tema || '')}</textarea></label>
+    <label class="campo"><span>Tema/proposta (opcional)</span><textarea id="f-tema" rows="3">${esc(a.tema || '')}</textarea></label>
     <div class="grade2">
-      <label class="campo"><span>Data de entrega</span><input id="f-data" type="date" value="${esc(a.dataEntrega || hojeISO())}"></label>
+      <label class="campo"><span>Data de entrega (opcional)</span><input id="f-data" type="date" value="${esc(a.dataEntrega || hojeISO())}"></label>
       <label class="campo"><span>Bimestre</span><select id="f-bim">${PADRAO.bimestres.map(b => `<option ${a.bimestre === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
       <label class="campo"><span>Nota máxima</span><input id="f-max" inputmode="decimal" value="${esc(a.notaMax ?? 10)}"></label>
     </div>
@@ -414,8 +415,8 @@ function lerFormAtividade(f, turmaFixa) {
   const titulo = $('#f-titulo', f).value.trim();
   let genero = $('#f-genero', f).value;
   if (genero === '__outro') genero = $('#f-outro', f).value.trim();
-  if (!titulo) { aviso('Escreva um título para a redação.', 'erro'); $('#f-titulo', f).focus(); return undefined; }
-  if (!genero) { aviso('Escreva o nome do gênero.', 'erro'); return undefined; }
+  if ($('#f-genero', f).value === '__outro' && !genero) { aviso('Escreva o nome do gênero (ou escolha "Não informar").', 'erro'); return undefined; }
+  if (!titulo && !$('#f-tema', f).value.trim()) { aviso('Preencha pelo menos o título ou o tema da redação.', 'erro'); $('#f-titulo', f).focus(); return undefined; }
   return { turmaId: turmaFixa || $('#f-turma', f).value, titulo, genero, tema: $('#f-tema', f).value.trim(), dataEntrega: $('#f-data', f).value, bimestre: $('#f-bim', f).value,
     notaMax: numero($('#f-max', f).value) || 10, criterios: $('#f-crit', f).value.trim(), obs: $('#f-obs', f).value.trim() };
 }
@@ -437,7 +438,7 @@ async function escolherAtividade(titulo, depois) {
   const atvs = S.atividades.filter(a => a.status !== 'concluida' && turma(a.turmaId) && !turma(a.turmaId).arquivada).sort((a, b) => (ehExemplo(a) - ehExemplo(b)) || (b.criadoEm || 0) - (a.criadoEm || 0));
   if (!atvs.length) { aviso('Crie uma redação primeiro.', 'info'); novaAtividade(); return; }
   if (atvs.length === 1) return depois(atvs[0].id);
-  const r = await janela({ titulo, corpo: `<div class="opcoes" style="flex-direction:column">${atvs.map((a, i) => `<label class="opcao"><input type="radio" name="atv" value="${a.id}" ${i ? '' : 'checked'}> <span><b>${esc(a.titulo)}</b><br><small>${esc(nomeTurma(turma(a.turmaId)))} · ${esc(a.genero)}${ehExemplo(a) ? ' · exemplo fictício' : ''}</small></span></label>`).join('')}</div>`,
+  const r = await janela({ titulo, corpo: `<div class="opcoes" style="flex-direction:column">${atvs.map((a, i) => `<label class="opcao"><input type="radio" name="atv" value="${a.id}" ${i ? '' : 'checked'}> <span><b>${esc(nomeAtv(a))}</b><br><small>${esc(nomeTurma(turma(a.turmaId)))}${a.genero ? ' · ' + esc(a.genero) : ''}${ehExemplo(a) ? ' · exemplo fictício' : ''}</small></span></label>`).join('')}</div>`,
     botoes: [{ rot: 'Cancelar', valor: null }, { rot: 'Continuar', valor: f => ($('input[name=atv]:checked', f) || {}).value }] });
   if (r) depois(r);
 }
@@ -455,8 +456,8 @@ async function telaAtividade(id) {
   const visiveis = es.filter(e => filtroAtividade === 'todas' || (filtroAtividade === 'reescrita' ? reescritaPendente(e) : e.status === filtroAtividade));
   const prontas = es.filter(e => ['corrigida', 'ficha_gerada', 'devolvida'].includes(e.status));
   tela.innerHTML = `<div class="migalha"><a href="#turma-${t.id}">${esc(nomeTurma(t))}</a> ›</div>
-    <h1>${esc(atv.titulo)} ${t.exemplo ? '<span class="chip ex">Exemplo fictício</span>' : ''}</h1>
-    <p class="dica">${esc(atv.genero)} · ${esc(atv.bimestre)} · entrega ${dataBR(atv.dataEntrega)} · nota máxima ${String(atv.notaMax).replace('.', ',')}</p>
+    <h1>${esc(nomeAtv(atv))} ${t.exemplo ? '<span class="chip ex">Exemplo fictício</span>' : ''}</h1>
+    <p class="dica">${[atv.genero, atv.bimestre, atv.dataEntrega ? 'entrega ' + dataBR(atv.dataEntrega) : ''].filter(Boolean).map(esc).join(' · ')} · nota máxima ${String(atv.notaMax).replace('.', ',')}</p>
     ${atv.tema ? `<p><b>Tema/proposta:</b> ${esc(atv.tema)}</p>` : ''}
     ${atv.criterios ? `<p><b>Critérios:</b> ${esc(atv.criterios)}</p>` : ''}
     ${atv.obs ? `<p class="dica"><b>Observações:</b> ${esc(atv.obs)}</p>` : ''}
@@ -510,9 +511,9 @@ async function telaAtividade(id) {
     }
     if (a === 'rubrica') editarRubrica(atv);
     if (a === 'duplicar') duplicarAtividade(atv);
-    if (a === 'csv' || a === 'xlsx') exportarNotas([atv], `notas-${slug(nomeTurma(t))}-${slug(atv.titulo)}`, a);
+    if (a === 'csv' || a === 'xlsx') exportarNotas([atv], `notas-${slug(nomeTurma(t))}-${slug(nomeAtv(atv))}`, a);
     if (a === 'excluir') {
-      const r = await janela({ titulo: 'Excluir atividade', corpo: `<p>Excluir <b>${esc(atv.titulo)}</b> com todas as fotos e correções? <b>Isso não pode ser desfeito.</b></p>`,
+      const r = await janela({ titulo: 'Excluir atividade', corpo: `<p>Excluir <b>${esc(nomeAtv(atv))}</b> com todas as fotos e correções? <b>Isso não pode ser desfeito.</b></p>`,
         botoes: [{ rot: 'Cancelar', valor: null }, { rot: 'Baixar backup antes', valor: 'backup', classe: '' }, { rot: 'Excluir definitivamente', valor: 'sim', classe: 'perigo cheio' }] });
       if (r === 'backup') return exportarBackup();
       if (r === 'sim') { await apagarAtividade(atv); aviso('Atividade excluída.'); ir('turma-' + t.id); }
@@ -612,8 +613,8 @@ async function telaEnviar(id) {
   const es = entregasDa(id);
   const lote = []; // {arq, proc, url, entregaId, estado:'processando'|'ok'|'falhou'|'salva', erro}
   let porAluno = 1;
-  tela.innerHTML = `<div class="migalha"><a href="#atividade-${atv.id}">${esc(atv.titulo)}</a> ›</div>
-    <h1>Enviar fotos</h1><p class="dica">${esc(nomeTurma(t))} · ${esc(atv.titulo)}</p>
+  tela.innerHTML = `<div class="migalha"><a href="#atividade-${atv.id}">${esc(nomeAtv(atv))}</a> ›</div>
+    <h1>Enviar fotos</h1><p class="dica">${esc(nomeTurma(t))} · ${esc(nomeAtv(atv))}</p>
     <div class="cartao">
       <p>Fotografe as folhas <b>na ordem da chamada</b> ou escolha várias da galeria. O painel associa cada foto ao próximo aluno sem foto, e você pode trocar qualquer associação antes de salvar.</p>
       <div class="grade2">
@@ -718,7 +719,7 @@ async function telaFila() {
     ${Object.keys(grupos).length ? Object.entries(grupos).map(([aid, lst]) => {
       const a = atividade(aid), tm = turma(a.turmaId);
       lst.sort((x, y) => aluno(x.alunoId).ordem - aluno(y.alunoId).ordem);
-      return `<div class="cartao"><h3><a href="#atividade-${a.id}">${esc(a.titulo)}</a></h3><p class="dica">${esc(nomeTurma(tm))} · ${esc(a.genero)} ${tm.exemplo ? '<span class="chip ex">Exemplo fictício</span>' : ''}</p>
+      return `<div class="cartao"><h3><a href="#atividade-${a.id}">${esc(nomeAtv(a))}</a></h3><p class="dica">${esc(nomeTurma(tm))}${a.genero ? ' · ' + esc(a.genero) : ''} ${tm.exemplo ? '<span class="chip ex">Exemplo fictício</span>' : ''}</p>
         <ul class="lista">${lst.map(e => `<li><a class="item" href="#corrigir-${e.id}"><span class="num">${aluno(e.alunoId).ordem}</span><span class="princ"><b>${esc(aluno(e.alunoId).nome)}</b>${chipStatus(e)}</span></a></li>`).join('')}</ul></div>`;
     }).join('') : '<div class="cartao vazio">Nada nesta situação.</div>'}`;
   $('#agora').onclick = corrigirAgora;
@@ -736,9 +737,9 @@ async function telaCorrigir(id) {
   let pagina = 0, zoom = 1, selMarca = null, modoMover = null, urlAtual = null;
   if (!Array.isArray(e.metas)) e.metas = ['', ''];
 
-  tela.innerHTML = `<div class="migalha"><a href="#atividade-${atv.id}">${esc(atv.titulo)}</a> › ${esc(nomeTurma(t))}</div>
+  tela.innerHTML = `<div class="migalha"><a href="#atividade-${atv.id}">${esc(nomeAtv(atv))}</a> › ${esc(nomeTurma(t))}</div>
     <h1 style="margin-bottom:4px">${esc(al.nome)}</h1>
-    <p>${chipStatus(e)} <span class="dica">· ${esc(atv.genero)} · aluno ${pos + 1} de ${lista.length}</span></p>
+    <p>${chipStatus(e)} <span class="dica">${atv.genero ? '· ' + esc(atv.genero) + ' ' : ''}· aluno ${pos + 1} de ${lista.length}</span></p>
     <div class="linha-btns"><button class="btn pequeno" id="ant" ${pos > 0 ? '' : 'disabled'}>← Aluno anterior</button><button class="btn pequeno" id="prox2" ${pos < lista.length - 1 ? '' : 'disabled'}>Próximo aluno →</button></div>
     <div class="correcao">
       <section class="painel-foto" aria-label="Foto da redação">
@@ -1175,7 +1176,7 @@ async function dadosFicha(e, incluirFoto) {
     }
   }
   return {
-    aluno: al.nome, serie: t.serie, turma: `${nomeTurma(t)} · ${t.anoLetivo}`, data: dataBR(atv.dataEntrega || hojeISO()), genero: atv.genero, tema: atv.tema || atv.titulo,
+    aluno: al.nome, serie: t.serie, turma: `${nomeTurma(t)} · ${t.anoLetivo}`, data: dataBR(atv.dataEntrega), titulo: atv.titulo || '', genero: atv.genero || '', tema: atv.tema || '',
     nota: e.nota === '' || e.nota == null ? '' : String(e.nota), notaMax: atv.notaMax,
     rubrica: atv.rubrica.map(c => ({ nome: c.nome, nivel: nivel(c) })), escala: S.cfg.escala,
     pontoForte: e.pontoForte, comentarios: e.marcadores.map((m, i) => ({ n: i + 1, texto: m.texto })).filter(c => c.texto),
@@ -1185,11 +1186,11 @@ async function dadosFicha(e, incluirFoto) {
 function nomeDoPDF(ids) {
   if (ids.length === 1) {
     const e = entrega(ids[0]), atv = atividade(e.atividadeId), t = turma(atv.turmaId);
-    return nomeArquivoFicha(t.serie, aluno(e.alunoId).nome, atv.tema || atv.titulo);
+    return nomeArquivoFicha(t.serie, aluno(e.alunoId).nome, atv.tema || nomeAtv(atv));
   }
   const atvs = [...new Set(ids.map(i => entrega(i).atividadeId))].map(atividade);
   const t = turma(atvs[0].turmaId);
-  return `fichas-correcao-${slug(t.serie, 12).replace(/-/g, '')}-${slug(t.nome, 12)}-${slug(atvs.length === 1 ? (atvs[0].tema || atvs[0].titulo) : 'varias-atividades', 30)}-${ids.length}-alunos.pdf`;
+  return `fichas-correcao-${slug(t.serie, 12).replace(/-/g, '')}-${slug(t.nome, 12)}-${slug(atvs.length === 1 ? (atvs[0].tema || nomeAtv(atvs[0])) : 'varias-atividades', 30)}-${ids.length}-alunos.pdf`;
 }
 async function baixarSeguro(blob, nome) {
   try { await baixarArquivo(blob, nome); aviso(`Arquivo baixado: ${nome}`); return true; }
@@ -1305,9 +1306,9 @@ async function abrirFolha(atv) {
   const alunos = alunosDa(t.id);
   let frase = t.fraseFixa || await proximaFrase(atv.fraseFolha || '');
   let resultado = null, geracao = 0;
-  const nomeArq = (porAluno, eco) => `folha-redacao-${slug(t.serie, 12).replace(/-/g, '')}-${slug(t.nome, 16)}-${slug(atv.titulo, 40)}${porAluno ? '-com-nomes' : ''}${eco ? '-economica' : ''}.pdf`;
+  const nomeArq = (porAluno, eco) => `folha-redacao-${slug(t.serie, 12).replace(/-/g, '')}-${slug(t.nome, 16)}-${slug(nomeAtv(atv), 40)}${porAluno ? '-com-nomes' : ''}${eco ? '-economica' : ''}.pdf`;
   let nome = nomeArq(false, false);
-  await janela({ titulo: 'Folha de redação: ' + atv.titulo, larga: true, corpo: `
+  await janela({ titulo: 'Folha de redação: ' + nomeAtv(atv), larga: true, corpo: `
     <p class="dica">A4 com cabeçalho e rodapé coloridos, 30 linhas numeradas (7,5 mm entre elas) em três faixas de cor. Ficam fora da folha: nota máxima, bimestre e observações do professor.</p>
     <div class="grade2">
       <div class="campo"><span>Quantas folhas</span><div class="opcoes">
@@ -1374,13 +1375,13 @@ async function telaAluno(id) {
     <h2>Histórico de redações</h2>
     ${es.length ? es.map(e => {
       const a = atividade(e.atividadeId), r = e.reescrita;
-      return `<div class="cartao"><h3><a href="#corrigir-${e.id}">${esc(a.titulo)}</a></h3>
-        <p class="dica">${dataBR(a.dataEntrega)} · ${esc(a.genero)} · ${esc(a.tema)}</p>
+      return `<div class="cartao"><h3><a href="#corrigir-${e.id}">${esc(nomeAtv(a))}</a></h3>
+        <p class="dica">${[dataBR(a.dataEntrega), a.genero, a.tema].filter(Boolean).map(esc).join(' · ')}</p>
         <p>${chipStatus(e)} ${e.nota !== '' ? `<b style="margin-left:6px">Nota ${String(e.nota).replace('.', ',')} de ${String(a.notaMax).replace('.', ',')}</b>` : ''}</p>
         ${(e.metas || []).filter(m => m.trim()).map((m, i) => `<p><b>Meta ${i + 1}:</b> ${esc(m)}${r && r.registrada && r.metas[i] ? ` — <span class="chip" style="background:${r.metas[i] === 'cumprida' ? 'var(--fEsm)' : r.metas[i] === 'parcial' ? 'var(--fDou)' : 'var(--fCor)'}">${META_STATUS[r.metas[i]]}</span>` : ''}</p>`).join('')}
         ${r && r.registrada ? `<p class="dica">Reescrita registrada em ${dataBR(r.data)}${r.obs ? ': ' + esc(r.obs) : ''}</p>` : ''}</div>`;
     }).join('') : '<div class="cartao vazio">Ainda não há redações para este aluno.</div>'}
-    ${es.filter(e => e.nota !== '').length > 1 ? `<div class="cartao"><h3>Evolução das notas</h3>${es.filter(e => e.nota !== '').map(e => { const a = atividade(e.atividadeId); const p = (numero(e.nota) || 0) / (+a.notaMax || 10) * 100; return `<p style="margin:4px 0"><small>${esc(a.titulo)}</small><span class="barra"><i style="width:${p}%;background:var(--esm)"></i></span></p>`; }).join('')}</div>` : ''}`;
+    ${es.filter(e => e.nota !== '').length > 1 ? `<div class="cartao"><h3>Evolução das notas</h3>${es.filter(e => e.nota !== '').map(e => { const a = atividade(e.atividadeId); const p = (numero(e.nota) || 0) / (+a.notaMax || 10) * 100; return `<p style="margin:4px 0"><small>${esc(nomeAtv(a))}</small><span class="barra"><i style="width:${p}%;background:var(--esm)"></i></span></p>`; }).join('')}</div>` : ''}`;
 }
 
 /* ======================== Exportações ======================== */

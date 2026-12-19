@@ -315,7 +315,12 @@ const Ficha = (() => {
         const pad = 3 * k;
         const rotW = 27 * fk;
         const meia = (lw - 2 * pad) / 2;
-        const linhasInfo = [[['Aluno(a)', f.aluno, lw - 2 * pad]], [['Turma/ano', f.turma, meia], ['Data', f.data, meia]], [['Gênero textual', f.genero, lw - 2 * pad]], [['Tema/proposta', f.tema, lw - 2 * pad]]];
+        const cheia = lw - 2 * pad;
+        // só aparece o que o professor preencheu
+        const linhasInfo = [[['Aluno(a)', f.aluno, cheia]], f.data ? [['Turma/ano', f.turma, meia], ['Data', f.data, meia]] : [['Turma/ano', f.turma, cheia]]];
+        if (f.titulo) linhasInfo.push([['Título', f.titulo, cheia]]);
+        if (f.genero) linhasInfo.push([['Gênero textual', f.genero, cheia]]);
+        if (f.tema) linhasInfo.push([['Tema/proposta', f.tema, cheia]]);
         const lh = alturaLinha(10.5);
         const prep = linhasInfo.map((cel, ci) => cel.map(([r, v, larg], j) => {
           fonte(9.5, 'bold'); const rw = j === 0 ? rotW : doc.getTextWidth(r + ':') + 2.5 * k;

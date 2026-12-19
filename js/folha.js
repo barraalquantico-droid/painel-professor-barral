@@ -8,9 +8,9 @@ const Folha = (() => {
   };
   // três faixas de cores alegres e bem claras, que não atrapalham a escrita
   const FAIXAS = [
-    { fundo: [255, 248, 220], num: [176, 120, 0] },   // amarelo-sol
-    { fundo: [230, 247, 239], num: [0, 105, 92] },    // verde-menta
-    { fundo: [232, 242, 252], num: [18, 58, 110] }    // azul-céu
+    { fundo: [255, 252, 236], num: [176, 120, 0] },   // amarelo-sol
+    { fundo: [241, 251, 246], num: [0, 105, 92] },    // verde-menta
+    { fundo: [242, 247, 254], num: [18, 58, 110] }    // azul-céu
   ];
   const LINHAS = 30, ESPACO = 7.5;          // mm
   const ML = 9, MR = 9, MT = 5, MB = 4.5;     // margens seguras
@@ -27,7 +27,7 @@ const Folha = (() => {
     const eco = !!opcoes.economica;
     const logo = await Ficha.logoEmEscala(opcoes.logoURL, eco);
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
-    doc.setProperties({ title: `Folha de Redação — ${dados.titulo} — Professor Barral`, author: 'Professor Barral' });
+    doc.setProperties({ title: `Folha de Redação${dados.titulo ? ' — ' + dados.titulo : ''} — Professor Barral`, author: 'Professor Barral' });
     doc.setLineHeightFactor(1.15);
     const cor = (t, c) => { const v = eco && t !== 't' && c !== C.branco ? cinza(c) : c; if (t === 'f') doc.setFillColor(...v); else if (t === 'd') doc.setDrawColor(...v); else doc.setTextColor(...v); };
     const cinza = c => { const g = Math.round(0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]); return [g, g, g]; };
@@ -76,7 +76,7 @@ const Folha = (() => {
       const tituloRot = 'Título da proposta: ';
       f('normal', 12);
       const larg = rot => cw - 2 * pad - xVal(rot);
-      let tituloL = doc.splitTextToSize(dados.titulo || '', larg(tituloRot));
+      let tituloL = dados.titulo ? doc.splitTextToSize(dados.titulo, larg(tituloRot)) : [];
       if (tituloL.length > 2) { tituloL = tituloL.slice(0, 2); tituloL[1] = tituloL[1].replace(/\s*\S*$/, '') + '…'; }
       let temaL = dados.tema ? doc.splitTextToSize(dados.tema, larg('Tema/proposta: ')) : [];
       let critL = dados.criterios ? doc.splitTextToSize(dados.criterios, larg('Critérios: ')) : [];
@@ -117,11 +117,12 @@ const Folha = (() => {
       // turma / gênero / entrega
       x = rotulo('Turma:', ML + pad); valor(dados.turma, x);
       f('normal', 12); x += doc.getTextWidth(dados.turma) + 5;
-      x = rotulo('Gênero:', x); valor(dados.genero, x);
-      f('normal', 12); x += doc.getTextWidth(dados.genero) + 5;
-      const ent = `Entrega: ${dados.entrega}`;
-      f('bold', 12);
-      if (x + doc.getTextWidth(ent) < ML + cw - pad) { x = rotulo('Entrega:', x); valor(dados.entrega, x); }
+      for (const [r, v] of [['Gênero:', dados.genero], ['Entrega:', dados.entrega]]) {
+        if (!v) continue;
+        f('bold', 12); const wR = doc.getTextWidth(r) + 1; f('normal', 12); const wV = doc.getTextWidth(v);
+        if (x + wR + wV > ML + cw - pad) continue;
+        x = rotulo(r, x); valor(v, x); x += wV + 5;
+      }
       yy += lh12;
       // título, tema, critérios
       for (const [rot, ls] of [[tituloRot, tituloL], ['Tema/proposta: ', temaL], ['Critérios: ', critL]]) {
@@ -166,7 +167,7 @@ const Folha = (() => {
     if (precisaVerso) {
       doc.addPage();
       let y = 14;
-      f('bold', 14); cor('t', C.esm); const tl = doc.splitTextToSize('Proposta completa — ' + dados.titulo, cw); doc.text(tl, ML, y); y += tl.length * 6 + 4;
+      f('bold', 14); cor('t', C.esm); const tl = doc.splitTextToSize('Proposta completa' + (dados.titulo ? ' — ' + dados.titulo : ''), cw); doc.text(tl, ML, y); y += tl.length * 6 + 4;
       for (const [r, v] of [['Gênero: ', dados.genero], ['Tema/proposta: ', dados.tema], ['Critérios: ', dados.criterios]]) {
         if (!v) continue;
         f('bold', 12); cor('t', C.mar); doc.text(r.trim(), ML, y); y += lh12;
