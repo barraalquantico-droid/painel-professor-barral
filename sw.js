@@ -1,5 +1,5 @@
 /* Funciona sem internet depois da primeira visita */
-const CACHE = 'painel-barral-v4';
+const CACHE = 'painel-barral-v5';
 const ARQUIVOS = ['./', 'index.html', 'css/app.css', 'js/dados.js', 'js/treinos.js', 'js/db.js', 'js/util.js', 'js/ficha.js', 'js/folha.js', 'js/app.js',
   'vendor/jspdf.umd.min.js', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/xlsx.mini.min.js',
   'fonts/Nunito-Regular.ttf', 'fonts/Nunito-Bold.ttf', 'fonts/Nunito-BoldItalic.ttf', 'fonts/Nunito-ExtraBold.ttf', 'fonts/Caveat.ttf',

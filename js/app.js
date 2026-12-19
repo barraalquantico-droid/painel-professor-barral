@@ -91,8 +91,8 @@ async function rotear() {
   const h = (location.hash || '#inicio').slice(1);
   const [rota, ...resto] = h.split('-');
   const id = resto.join('-');
-  $$('.nav a').forEach(a => a.classList.toggle('ativo', a.dataset.nav === ({ turma: 'turmas', atividade: 'turmas', aluno: 'turmas', corrigir: 'fila', enviar: 'turmas', frases: 'ajustes' }[rota] || rota)));
-  const telas = { inicio: telaInicio, turmas: telaTurmas, turma: telaTurma, atividade: telaAtividade, enviar: telaEnviar, corrigir: telaCorrigir, fila: telaFila, aluno: telaAluno, ajustes: telaAjustes, frases: telaFrases, ajuda: telaAjuda };
+  $$('.nav a').forEach(a => a.classList.toggle('ativo', a.dataset.nav === ({ turma: 'turmas', atividade: 'turmas', aluno: 'turmas', corrigir: 'fila', enviar: 'turmas', frases: 'ajustes', corrigidas: 'corrigidas' }[rota] || rota)));
+  const telas = { inicio: telaInicio, turmas: telaTurmas, turma: telaTurma, atividade: telaAtividade, enviar: telaEnviar, corrigir: telaCorrigir, fila: telaFila, corrigidas: telaCorrigidas, aluno: telaAluno, ajustes: telaAjustes, frases: telaFrases, ajuda: telaAjuda };
   try {
     await (telas[rota] || telaInicio)(id);
   } catch (e) {
@@ -128,8 +128,8 @@ async function telaInicio() {
     <div class="numeros">
       ${card('', c.aguardando_correcao, 'Aguardando correção', STATUS.aguardando_correcao.cor, STATUS.aguardando_correcao.fundo, '#fila')}
       ${card('', c.em_correcao, 'Em andamento', STATUS.em_correcao.cor, STATUS.em_correcao.fundo, '#fila')}
-      ${card('', c.corrigida + c.ficha_gerada, 'Fichas prontas para baixar', STATUS.ficha_gerada.cor, STATUS.ficha_gerada.fundo, '#fila')}
-      ${card('', c.devolvida, 'Fichas devolvidas', STATUS.devolvida.cor, STATUS.devolvida.fundo, '#fila')}
+      ${card('', c.corrigida + c.ficha_gerada, 'Fichas prontas para baixar', STATUS.ficha_gerada.cor, STATUS.ficha_gerada.fundo, '#corrigidas')}
+      ${card('', c.devolvida, 'Fichas devolvidas', STATUS.devolvida.cor, STATUS.devolvida.fundo, '#corrigidas')}
       ${card('', c.aguardando_foto, 'Ainda não entregaram', STATUS.aguardando_foto.cor, STATUS.aguardando_foto.fundo, '#fila')}
     </div>
     <label class="campo"><span>Busca rápida</span><input id="busca" type="search" placeholder="Aluno, turma, gênero ou tema" autocomplete="off"></label>
@@ -259,6 +259,8 @@ async function telaTurma(id) {
       <button class="btn primario" data-a="nova-redacao">${ic.redacao} Nova redação</button>
       <button class="btn" data-a="editar">Editar turma</button>
       <button class="btn" data-a="arquivar">${t.arquivada ? 'Desarquivar' : 'Arquivar'}</button>
+      <a class="btn" href="#corrigidas" data-a="ver-corrigidas">Ver corrigidas</a>
+      <button class="btn perigo" data-a="limpar-correcoes" ${atvs.length ? '' : 'disabled'}>Apagar correções da turma</button>
       <button class="btn perigo" data-a="excluir">Excluir turma</button>
     </div>
 
@@ -310,6 +312,8 @@ async function telaTurma(id) {
     }
     if (a === 'arquivar') { t.arquivada = !t.arquivada; await salvar('turmas', t); aviso(t.arquivada ? 'Turma arquivada. Ela continua salva em "Turmas arquivadas".' : 'Turma reativada.'); rotear(); }
     if (a === 'excluir') excluirTurma(t);
+    if (a === 'ver-corrigidas') turmaCorrigidas = t.id;
+    if (a === 'limpar-correcoes') limparCorrecoesTurma(t);
     if (a === 'add') {
       const txt = await perguntar('Adicionar alunos', 'Um nome por linha', '', true);
       if (txt) { const n = await adicionarAlunos(t.id, txt); aviso(`${n} aluno(s) adicionado(s).`); rotear(); }
@@ -381,6 +385,37 @@ async function excluirTurma(t) {
 async function apagarEntrega(e) {
   for (const f of [...(e.fotoIds || []), ...((e.reescrita && e.reescrita.fotoIds) || [])]) await DB.del('fotos', f);
   await apagar('entregas', e.id);
+}
+/* Volta a redação de um aluno ao começo: apaga fotos e correção, mantém aluno e atividade */
+async function recomecarEntrega(e) {
+  for (const f of [...(e.fotoIds || []), ...((e.reescrita && e.reescrita.fotoIds) || [])]) await DB.del('fotos', f);
+  const nova = novaEntrega(e.atividadeId, e.alunoId);
+  nova.id = e.id;
+  await salvar('entregas', nova);
+  return nova;
+}
+async function limparCorrecoesTurma(t) {
+  const atvs = atividadesDa(t.id);
+  const ids = new Set(atvs.map(a => a.id));
+  const n = S.entregas.filter(e => ids.has(e.atividadeId) && (e.fotoIds.length || e.status !== 'aguardando_foto')).length;
+  const r = await janela({ titulo: 'Apagar correções da turma', corpo: `<p>Turma <b>${esc(nomeTurma(t))}</b>: ${atvs.length} redação(ões), ${n} com fotos ou correção.</p>
+    <p><b>A turma e os alunos não são apagados.</b> Escolha o que apagar:</p>
+    <div class="opcoes" style="flex-direction:column">
+      <label class="opcao"><input type="radio" name="lc" value="correcoes" checked> <span><b>Só as correções</b><br><small>Apaga fotos, comentários, notas e devolutivas. As redações criadas (título, tema, rubrica) continuam, e todos os alunos voltam para "Aguardando foto".</small></span></label>
+      <label class="opcao"><input type="radio" name="lc" value="redacoes"> <span><b>As redações inteiras</b><br><small>Apaga as redações da turma junto com tudo o que foi corrigido nelas.</small></span></label>
+    </div>
+    <div class="alerta vermelho">Isso não pode ser desfeito. Se tiver dúvida, baixe um backup antes.</div>`,
+    botoes: [{ rot: 'Cancelar', valor: null }, { rot: 'Baixar backup antes', valor: 'backup', classe: '' }, { rot: 'Apagar', classe: 'perigo cheio', valor: f => ($('input[name=lc]:checked', f) || {}).value }] });
+  if (r === 'backup') { await exportarBackup(); return; }
+  if (r === 'redacoes') {
+    for (const atv of atvs) await apagarAtividade(atv);
+    aviso('Redações da turma apagadas. Turma e alunos mantidos.');
+  } else if (r === 'correcoes') {
+    for (const e of S.entregas.filter(x => ids.has(x.atividadeId))) await recomecarEntrega(e);
+    for (const atv of atvs) if (atv.status !== 'aguardando') { atv.status = 'aguardando'; await salvar('atividades', atv); }
+    aviso('Correções apagadas. Turma, alunos e redações mantidos.');
+  } else return;
+  rotear();
 }
 async function apagarAtividade(atv) {
   for (const e of S.entregas.filter(x => x.atividadeId === atv.id)) await apagarEntrega(e);
@@ -729,6 +764,42 @@ async function telaFila() {
   tela.onclick = e => { const f = e.target.closest('[data-f]'); if (f) { filtroFila = f.dataset.f; rotear(); } };
 }
 
+/* ======================== Redações corrigidas ======================== */
+let turmaCorrigidas = 'todas', filtroCorrigidas = 'todas';
+async function telaCorrigidas() {
+  const turmas = S.turmas.filter(t => !t.arquivada || t.id === turmaCorrigidas)
+    .sort((a, b) => (a.exemplo - b.exemplo) || nomeTurma(a).localeCompare(nomeTurma(b), 'pt-BR', { numeric: true }));
+  if (turmaCorrigidas !== 'todas' && !turma(turmaCorrigidas)) turmaCorrigidas = 'todas';
+  const prontas = S.entregas.filter(e => ['corrigida', 'ficha_gerada', 'devolvida'].includes(e.status) && aluno(e.alunoId) && atividade(e.atividadeId))
+    .filter(e => { const t = turma(atividade(e.atividadeId).turmaId); return t && (turmaCorrigidas === 'todas' ? !t.arquivada : t.id === turmaCorrigidas); });
+  const filtros = [['todas', 'Todas'], ['corrigida', 'Corrigidas'], ['ficha_gerada', 'Ficha gerada'], ['devolvida', 'Devolvidas']];
+  const lst = prontas.filter(e => filtroCorrigidas === 'todas' || e.status === filtroCorrigidas)
+    .sort((x, y) => aluno(x.alunoId).nome.localeCompare(aluno(y.alunoId).nome, 'pt-BR', { sensitivity: 'base' })
+      || (atividade(y.atividadeId).criadoEm || 0) - (atividade(x.atividadeId).criadoEm || 0));
+  tela.innerHTML = `<h1>Redações corrigidas</h1>
+    <p class="dica">Correções concluídas, fichas geradas e devolvidas, em ordem alfabética.</p>
+    <label class="campo"><span>Turma</span><select id="cr-turma"><option value="todas">Todas as turmas</option>${turmas.map(t => `<option value="${t.id}" ${t.id === turmaCorrigidas ? 'selected' : ''}>${esc(nomeTurma(t))}${t.exemplo ? ' (exemplo)' : ''}${t.arquivada ? ' (arquivada)' : ''}</option>`).join('')}</select></label>
+    <div class="filtros">${filtros.map(([k, r]) => `<button data-f="${k}" class="${filtroCorrigidas === k ? 'ativo' : ''}">${r} (${prontas.filter(e => k === 'todas' || e.status === k).length})</button>`).join('')}</div>
+    <div class="cartao">
+      ${lst.length ? `<div class="linha-btns"><button class="btn dourado" data-a="todas-fichas">${ic.pdf} Baixar estas fichas (${lst.length})</button></div>` : ''}
+      <ul class="lista">${lst.map(e => {
+        const al = aluno(e.alunoId), a = atividade(e.atividadeId), t = turma(a.turmaId);
+        return `<li class="item" data-e="${e.id}"><span class="princ"><b>${esc(al.nome)}</b><small>${turmaCorrigidas === 'todas' ? esc(nomeTurma(t)) + ' · ' : ''}${esc(nomeAtv(a))}${e.nota !== '' ? ` · nota ${String(e.nota).replace('.', ',')}` : ''}</small><br>${chipStatus(e)}</span>
+          <span class="acoes"><a class="btn pequeno azul" href="#corrigir-${e.id}">Abrir</a><button class="btn pequeno dourado" data-a="ficha">Ficha PDF</button>
+          ${e.status !== 'devolvida' ? `<button class="btn pequeno" data-a="devolver">Devolvida</button>` : ''}</span></li>`;
+      }).join('') || '<li class="vazio">Nenhuma redação corrigida nesta seleção.</li>'}</ul>
+    </div>`;
+  $('#cr-turma').onchange = ev => { turmaCorrigidas = ev.target.value; rotear(); };
+  tela.onclick = async ev => {
+    const f = ev.target.closest('[data-f]'); if (f) { filtroCorrigidas = f.dataset.f; rotear(); return; }
+    const b = ev.target.closest('[data-a]'); if (!b) return;
+    const li = b.closest('[data-e]'), en = li && entrega(li.dataset.e);
+    if (b.dataset.a === 'ficha') abrirFicha([en.id]);
+    if (b.dataset.a === 'devolver') { await marcarDevolvidas([en]); rotear(); }
+    if (b.dataset.a === 'todas-fichas') abrirFicha(lst.map(x => x.id));
+  };
+}
+
 /* ======================== Correção ======================== */
 async function telaCorrigir(id) {
   const e = entrega(id);
@@ -782,6 +853,9 @@ async function telaCorrigir(id) {
         </div>
         ${['corrigida', 'ficha_gerada'].includes(e.status) ? `<button class="btn largo" id="devolver">Marcar como devolvida (já entreguei)</button>` : ''}
         <div id="reescrita"></div>
+        <details class="cartao"><summary><b>Recomeçar esta redação</b></summary>
+          <p class="dica">Apaga as fotos, os comentários, a nota e a devolutiva só de ${esc(al.nome)}. O aluno, a turma e a redação dos colegas continuam.</p>
+          <button class="btn perigo" id="recomecar">Recomeçar a redação deste aluno</button></details>
       </section>
     </div>`;
 
@@ -1141,6 +1215,13 @@ async function telaCorrigir(id) {
   $('#prox').onclick = async () => { await gravar(); const p = proximoId(); if (p) ir('corrigir-' + p); else { aviso('Este era o último aluno da lista.', 'info'); ir('atividade-' + atv.id); } };
   $('#prox2').onclick = async () => { await gravar(); ir('corrigir-' + lista[pos + 1].id); };
   $('#ant').onclick = async () => { await gravar(); ir('corrigir-' + lista[pos - 1].id); };
+  $('#recomecar').onclick = async () => {
+    if (!await confirmar('Recomeçar a redação', `Apagar as fotos, comentários, nota e devolutiva de <b>${esc(al.nome)}</b> nesta redação? <b>Isso não pode ser desfeito.</b>`, 'Recomeçar', true)) return;
+    clearTimeout(timer); timer = null; sujo = false; saindo = null; window.onbeforeunload = null;
+    await recomecarEntrega(e);
+    aviso('Redação recomeçada. Pode enviar a foto de novo.');
+    rotear();
+  };
   $('#concluir').onclick = async () => {
     lerCampos();
     const faltas = [];
