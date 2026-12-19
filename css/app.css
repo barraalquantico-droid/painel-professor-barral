@@ -36,8 +36,8 @@ main{max-width:1100px;margin:0 auto;padding:18px 16px}
 
 /* Navegação inferior (celular) / lateral fixa (computador) */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--borda);
-  display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:var(--seg);box-shadow:0 -4px 16px rgba(18,58,110,.08)}
-.nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:var(--nav);text-decoration:none;color:var(--suave);font-size:13px;font-weight:700}
+  display:grid;grid-template-columns:repeat(6,1fr);padding-bottom:var(--seg);box-shadow:0 -4px 16px rgba(18,58,110,.08)}
+.nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:var(--nav);text-decoration:none;color:var(--suave);font-size:12px;font-weight:700;text-align:center;line-height:1.1}
 .nav a svg{width:24px;height:24px}
 .nav a.ativo{color:var(--esm)}
 .nav a.ativo svg{stroke:var(--esm)}
