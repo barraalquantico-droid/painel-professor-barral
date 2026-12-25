@@ -447,7 +447,7 @@ function formAtividade(a = {}, turmaFixa) {
       <label class="campo"><span>Nota máxima</span><input id="f-max" inputmode="decimal" value="${esc(a.notaMax ?? 10)}"></label>
     </div>
     <label class="campo"><span>Critérios de avaliação visíveis (opcional)</span><textarea id="f-crit" rows="3" placeholder="Ex.: ter título, ter fala de personagem, mínimo de 15 linhas">${esc(a.criterios || '')}</textarea></label>
-    <label class="campo"><span>Observações do professor (opcional)</span><textarea id="f-obs" rows="2">${esc(a.obs || '')}</textarea></label>`;
+    <label class="campo"><span>Observação do professor para os alunos (opcional; aparece na folha de redação)</span><textarea id="f-obs" rows="2">${esc(a.obs || '')}</textarea></label>`;
 }
 function lerFormAtividade(f, turmaFixa) {
   const titulo = $('#f-titulo', f).value.trim();
@@ -1476,7 +1476,7 @@ async function abrirFolha(atv) {
   const nomeArq = (porAluno, eco) => `folha-redacao-${slug(t.serie, 12).replace(/-/g, '')}-${slug(t.nome, 16)}-${slug(nomeAtv(atv), 40)}${porAluno ? '-com-nomes' : ''}${eco ? '-economica' : ''}.pdf`;
   let nome = nomeArq(false, false);
   await janela({ titulo: 'Folha de redação: ' + nomeAtv(atv), larga: true, corpo: `
-    <p class="dica">A4 com cabeçalho e rodapé coloridos, 30 linhas numeradas (7,5 mm entre elas) em três faixas de cor. Ficam fora da folha: nota máxima, bimestre e observações do professor.</p>
+    <p class="dica">A4 com cabeçalho e rodapé coloridos, 30 linhas numeradas (7,5 mm entre elas) em três faixas de cor. Ficam fora da folha: nota máxima e bimestre.</p>
     <div class="grade2">
       <div class="campo"><span>Quantas folhas</span><div class="opcoes">
         <label class="opcao"><input type="radio" name="fq" value="branco" checked> Folha em branco (para copiar)</label>
@@ -1485,6 +1485,7 @@ async function abrirFolha(atv) {
         <label class="opcao"><input type="radio" name="fc" value="c" checked> Colorida</label>
         <label class="opcao"><input type="radio" name="fc" value="e"> Econômica (preto e branco)</label></div></div>
     </div>
+    ${atv.obs ? `<div class="campo"><div class="opcoes"><label class="opcao"><input type="checkbox" id="fo-obs" ${atv.folhaSemObs ? '' : 'checked'}> Mostrar a observação do professor na folha</label></div></div>` : ''}
     ${t.fraseFixa ? '' : '<div class="linha-btns"><button class="btn pequeno" id="fo-frase">Trocar a frase de efeito</button></div>'}
     <div id="fo-estado"></div>
     <div id="fo-botoes" class="oculto">
@@ -1500,13 +1501,14 @@ async function abrirFolha(atv) {
         $('#fo-botoes', f).classList.add('oculto');
         $('#fo-estado', f).innerHTML = '<div class="progresso"><span class="giro"></span> Gerando a folha...</div>';
         const porAluno = $('input[name=fq]:checked', f).value === 'nomes', eco = $('input[name=fc]:checked', f).value === 'e';
+        const comObs = !!($('#fo-obs', f) || {}).checked;
         try {
           const r = await Folha.gerar({ titulo: atv.titulo, genero: atv.genero, tema: atv.tema, criterios: atv.criterios, turma: `${nomeTurma(t)} · ${t.anoLetivo}`,
-            entrega: dataBR(atv.dataEntrega), frase, alunos: porAluno ? alunos.map(a => ({ nome: a.nome, numero: a.ordem })) : [] }, { logoURL: S.logoURL, economica: eco });
+            entrega: dataBR(atv.dataEntrega), frase, obs: comObs ? atv.obs : '', alunos: porAluno ? alunos.map(a => ({ nome: a.nome, numero: a.ordem })) : [] }, { logoURL: S.logoURL, economica: eco });
           if (minha !== geracao) return;
           resultado = r; nome = nomeArq(porAluno, eco);
-          atv.fraseFolha = frase; await salvar('atividades', atv);
-          $('#fo-estado', f).innerHTML = `<div class="alerta verde">Pronto! ${r.paginas} página(s) A4 · ${tamanhoLegivel(r.blob.size)} · <b>${esc(nome)}</b>${r.verso ? '<br>O tema ou os critérios eram longos: a proposta completa foi para a última página.' : ''}</div>`;
+          atv.fraseFolha = frase; if (atv.obs) atv.folhaSemObs = !comObs; await salvar('atividades', atv);
+          $('#fo-estado', f).innerHTML = `<div class="alerta verde">Pronto! ${r.paginas} página(s) A4 · ${tamanhoLegivel(r.blob.size)} · <b>${esc(nome)}</b>${r.verso ? '<br>O texto do cabeçalho era longo: a proposta completa foi para a última página.' : ''}</div>`;
           $('#fo-botoes', f).classList.remove('oculto');
           $('#fo-comp', f).disabled = !podeCompartilharArquivo(r.blob, nome);
           if (emArtefato()) $('#fo-abrir', f).classList.add('oculto');
@@ -1518,7 +1520,7 @@ async function abrirFolha(atv) {
           $('#fo-tentar', f).onclick = gerarAgora;
         }
       };
-      f.addEventListener('change', ev => { if (ev.target.name === 'fq' || ev.target.name === 'fc') gerarAgora(); });
+      f.addEventListener('change', ev => { if (ev.target.name === 'fq' || ev.target.name === 'fc' || ev.target.id === 'fo-obs') gerarAgora(); });
       const tf = $('#fo-frase', f); if (tf) tf.onclick = async () => { frase = await proximaFrase(frase); gerarAgora(); };
       $('#fo-baixar', f).onclick = async () => {
         if (!resultado) return;
@@ -1722,7 +1724,7 @@ async function criarExemplo() {
   const t = await salvar('turmas', { id: uid('t'), serie: '6º ano', nome: 'Exemplo fictício', anoLetivo: String(new Date().getFullYear()), arquivada: false, exemplo: true, criadoEm: Date.now() });
   await adicionarAlunos(t.id, '', PADRAO.alunosExemplo);
   const atv = await salvar('atividades', { id: uid('r'), turmaId: t.id, titulo: 'Redação 1 — O guarda-chuva que queria voar', genero: 'Mini-conto fantástico',
-    tema: 'Um objeto comum ganha um poder mágico e muda o dia de alguém.', dataEntrega: hojeISO(), bimestre: '4º bimestre', notaMax: 10, criterios: 'Ter título, elemento mágico, conflito e final.', obs: 'Exemplo fictício para treino.', status: 'corrigindo', rubrica: rubricaParaGenero('Mini-conto fantástico'), criadoEm: Date.now() });
+    tema: 'Um objeto comum ganha um poder mágico e muda o dia de alguém.', dataEntrega: hojeISO(), bimestre: '4º bimestre', notaMax: 10, criterios: 'Ter título, elemento mágico, conflito e final.', obs: 'Antes de entregar, releia o texto em voz baixa e confira os acentos.', status: 'corrigindo', rubrica: rubricaParaGenero('Mini-conto fantástico'), criadoEm: Date.now() });
   await garantirEntregas(atv);
   const textos = [
     ['O guarda-chuva voador', ['Era uma vez um guarda-chuva amarelo que morava', 'atras da porta da casa da vó Lurdes. todo dia', 'ele olhava pela janela e via os passaros voando', 'e pensava porque eu nao posso voar tambem', 'Um dia caiu uma chuva muito forte e o vento', 'soprou tão forte que ele abriu sozinho e saiu', 'voando pela cidade. Ele viu os telhados, a praça', 'e a escola. Ele ficou feliz mas tambem com medo', 'porque não sabia como voltar pra casa.', 'Então ele lembrou da vó Lurdes que ia sair', 'sem guarda-chuva e ia se molhar toda. Ele', 'fechou um pouco as varetas e desceu devagar', 'até a calçada bem na hora que ela saiu.', 'Desde aquele dia ele só voa quando a vó', 'precisa dele. Fim.']],

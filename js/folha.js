@@ -19,7 +19,8 @@ const Folha = (() => {
   const lh12 = 12 * PT * 1.15;              // altura de linha de texto 12 pt
 
   /**
-   * dados: { titulo, genero, tema, criterios, turma, entrega, bimestre, frase, alunos: [{nome, numero}] | [] }
+   * dados: { titulo, genero, tema, criterios, turma, entrega, bimestre, frase, obs, alunos: [{nome, numero}] | [] }
+   * Com obs, os dados da redação ficam em duas colunas: proposta à esquerda, observação do professor à direita.
    * opcoes: { logoURL, economica }
    */
   async function gerar(dados, opcoes) {
@@ -52,18 +53,31 @@ const Folha = (() => {
       f('bold', 16); doc.setTextColor(eco ? 20 : 255);
       doc.text('Professor Barral', tx, y + 6);
       f('bold', 12); if (eco) doc.setTextColor(40); else cor('t', [255, 236, 179]);
-      doc.text('Laboratório de Escrita — Folha de Redação', tx, y + 11);
+      // com observação, a frase de efeito sobe para a direita da faixa e abre espaço para as duas colunas
+      const frase = `“${dados.frase}”`;
+      f('bold', 16); const xFrase = tx + doc.getTextWidth('Professor Barral') + 5, wFrase = ML + cw - 3 - xFrase;
+      f('bolditalic', 12);
+      const flFaixa = dados.obs && wFrase > 30 ? doc.splitTextToSize(frase, wFrase) : [];
+      const fraseNaFaixa = flFaixa.length > 0 && flFaixa.length <= 2;
+      f('bold', 12);
+      doc.text(fraseNaFaixa ? 'Folha de Redação' : 'Laboratório de Escrita — Folha de Redação', tx, y + 11);
+      if (fraseNaFaixa) {
+        f('bolditalic', 12); doc.setTextColor(eco ? 20 : 255);
+        doc.text(flFaixa, xFrase + wFrase / 2, y + (flFaixa.length === 2 ? 5.6 : 8), { align: 'center' });
+      }
       y += hB + 1.2;
 
       // frase de efeito
-      f('bolditalic', 12);
-      const fl = doc.splitTextToSize(`“${dados.frase}”`, cw - 8);
-      const hF = fl.length * lh12 + 1.8;
-      cor('f', C.fCor); cor('d', C.cor); doc.setLineWidth(0.35);
-      doc.roundedRect(ML, y, cw, hF, 2, 2, eco ? 'S' : 'FD');
-      cor('t', eco ? [30, 30, 30] : C.mar);
-      doc.text(fl, W / 2, y + 0.9 + 12 * PT * 0.95, { align: 'center' });
-      y += hF + 1.2;
+      if (!fraseNaFaixa) {
+        f('bolditalic', 12);
+        const fl = doc.splitTextToSize(frase, cw - 8);
+        const hF = fl.length * lh12 + 1.8;
+        cor('f', C.fCor); cor('d', C.cor); doc.setLineWidth(0.35);
+        doc.roundedRect(ML, y, cw, hF, 2, 2, eco ? 'S' : 'FD');
+        cor('t', eco ? [30, 30, 30] : C.mar);
+        doc.text(fl, W / 2, y + 0.9 + 12 * PT * 0.95, { align: 'center' });
+        y += hF + 1.2;
+      }
 
       /* ---------- Dados da redação ---------- */
       const rodapeH = 7;
@@ -86,16 +100,63 @@ const Folha = (() => {
       const SUF = '… (continua no fim)';
       const encaixa = (l, maxW) => { f('normal', 12); let t = l; do { t = t.replace(/\s*\S*$/, ''); } while (t && doc.getTextWidth(t + SUF) > maxW); return t + SUF; };
       const cortar = (arr, n, maxW) => { if (arr.length <= n) return arr; precisaVerso = true; if (n <= 0) return []; const r = arr.slice(0, n); r[n - 1] = encaixa(r[n - 1] + ' x', maxW); return r; };
-      if (temaL.length + critL.length > sobra) {
+      // divide n linhas entre tema e critérios quando os dois não cabem inteiros
+      const repartir = (tema, crit, n) => {
+        const minC = crit && n >= 2 ? Math.min(crit, Math.max(1, Math.floor(n / 3))) : 0;
+        const nT = Math.min(tema, n - minC);
+        return [nT, Math.min(crit, n - nT)];
+      };
+      const col = dados.obs ? duasColunas(Math.max(2, cabem - 2)) : null;
+      if (!col && temaL.length + critL.length > sobra) {
         sobra = Math.max(0, sobra);
-        let nC = critL.length && sobra >= 2 ? Math.min(critL.length, Math.max(1, Math.floor(sobra / 3))) : 0;
-        let nT = Math.min(temaL.length, sobra - nC);
-        nC = Math.min(critL.length, sobra - nT);
+        const [nT, nC] = repartir(temaL.length, critL.length, sobra);
         temaL = cortar(temaL, nT, larg('Tema/proposta: ')); critL = cortar(critL, nC, larg('Critérios: '));
         if (!temaL.length && !critL.length) precisaVerso = true;
         else if (critL.length < (dados.criterios ? 1 : 0) && temaL.length) { const u = temaL.length - 1; if (!temaL[u].endsWith(SUF)) temaL[u] = encaixa(temaL[u] + ' x', larg('Tema/proposta: ')); }
       }
-      const nLin = fixas + temaL.length + critL.length;
+      // proposta à esquerda e observação à direita, em até n linhas; escolhe a divisão que ocupa menos altura
+      function duasColunas(n) {
+        const vao = 5, util = cw - 2 * pad - vao;
+        let melhor = null;
+        for (const fr of [0.6, 0.55, 0.65, 0.5, 0.7, 0.45]) {
+          const wE = util * fr, wD = util - wE;
+          const esq = [[tituloRot, dados.titulo], ['Tema/proposta: ', dados.tema], ['Critérios: ', dados.criterios]]
+            .map(([rot, v]) => ({ rot, recuo: xVal(rot), linhas: v ? quebrar(v, wE, xVal(rot)) : [] }));
+          const obs = quebrar(dados.obs, wD, 0);
+          const nE = esq.reduce((a, i) => a + i.linhas.length, 0), nD = obs.length + 1;
+          const custo = 100 * (Math.max(0, nE - n) + Math.max(0, nD - n)) + Math.max(nE, nD);
+          if (!melhor || custo < melhor.custo) melhor = { custo, wE, wD, esq, obs, xD: ML + pad + wE + vao };
+        }
+        const { wE, wD, esq } = melhor;
+        const limitar = (item, max) => { item.linhas = cortar(item.linhas, max, wE - (max === 1 ? item.recuo : 0)); };
+        const total = () => esq.reduce((a, i) => a + i.linhas.length, 0);
+        if (total() > n) {
+          limitar(esq[0], 2);
+          const resto = n - esq[0].linhas.length;
+          if (total() > n) { const [nT, nC] = repartir(esq[1].linhas.length, esq[2].linhas.length, resto); limitar(esq[1], nT); limitar(esq[2], nC); }
+        }
+        melhor.obs = cortar(melhor.obs, n - 1, wD);
+        melhor.n = Math.max(total(), melhor.obs.length + 1);
+        return melhor;
+      }
+      // quebra o texto em linhas de largura w; a primeira começa depois do rótulo (recuo)
+      function quebrar(texto, w, recuo) {
+        f('normal', 12);
+        const out = [];
+        for (const par of texto.split(/\n+/)) {
+          let l = '';
+          for (const p of par.trim().split(/\s+/)) {
+            const t = l ? l + ' ' + p : p;
+            if (doc.getTextWidth(t) <= w - (out.length ? 0 : recuo)) { l = t; continue; }
+            if (l || !out.length) out.push(l);
+            const partes = doc.splitTextToSize(p, w);
+            out.push(...partes.slice(0, -1)); l = partes[partes.length - 1];
+          }
+          if (l) out.push(l);
+        }
+        return out;
+      }
+      const nLin = col ? 2 + col.n : fixas + temaL.length + critL.length;
       const hI = nLin * lh12 + 2 * pad;
       cor('f', C.fAzu); cor('d', C.azu); doc.setLineWidth(0.35);
       doc.roundedRect(ML, y, cw, hI, 2, 2, eco ? 'S' : 'FD');
@@ -124,8 +185,20 @@ const Folha = (() => {
         x = rotulo(r, x); valor(v, x); x += wV + 5;
       }
       yy += lh12;
-      // título, tema, critérios
-      for (const [rot, ls] of [[tituloRot, tituloL], ['Tema/proposta: ', temaL], ['Critérios: ', critL]]) {
+      // título, tema, critérios (e observação do professor na coluna da direita)
+      if (col) {
+        const yCol = yy;
+        for (const { rot, recuo, linhas } of col.esq) {
+          if (!linhas.length) continue;
+          rotulo(rot.trim(), ML + pad);
+          linhas.forEach((l, i) => { if (l) valor(l, ML + pad + (i ? 0 : recuo)); yy += lh12; });
+        }
+        yy = yCol;
+        rotulo('Observação do professor:', col.xD);
+        for (const l of col.obs) { yy += lh12; valor(l, col.xD); }
+        cor('d', C.azu); doc.setLineWidth(0.3);
+        doc.line(col.xD - 2.5, yCol - 12 * PT * 0.8, col.xD - 2.5, y + hI - pad);
+      } else for (const [rot, ls] of [[tituloRot, tituloL], ['Tema/proposta: ', temaL], ['Critérios: ', critL]]) {
         if (!ls.length) continue;
         const xv = rotulo(rot.trim(), ML + pad);
         const xs = ML + pad + xVal(rot);
@@ -168,7 +241,7 @@ const Folha = (() => {
       doc.addPage();
       let y = 14;
       f('bold', 14); cor('t', C.esm); const tl = doc.splitTextToSize('Proposta completa' + (dados.titulo ? ' — ' + dados.titulo : ''), cw); doc.text(tl, ML, y); y += tl.length * 6 + 4;
-      for (const [r, v] of [['Gênero: ', dados.genero], ['Tema/proposta: ', dados.tema], ['Critérios: ', dados.criterios]]) {
+      for (const [r, v] of [['Gênero: ', dados.genero], ['Tema/proposta: ', dados.tema], ['Critérios: ', dados.criterios], ['Observação do professor: ', dados.obs]]) {
         if (!v) continue;
         f('bold', 12); cor('t', C.mar); doc.text(r.trim(), ML, y); y += lh12;
         f('normal', 12); cor('t', C.txt); const l = doc.splitTextToSize(v, cw); doc.text(l, ML, y); y += l.length * lh12 + 4;
